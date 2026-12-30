@@ -17,9 +17,9 @@ AQUI = Path(__file__).resolve().parent
 VERMELHO = (200, 20, 28)  # cor da marca, a mesma do cartão fidelidade
 BRANCO, CINZA = (255, 255, 255), (230, 230, 230)
 ARTES = [
-    dict(arquivo="reserva_hoje_30-12.jpg", numero="30/12", acima="HOJE",
-         titulo=["ÚLTIMAS VAGAS."], tamanho=156, abaixo=None,
-         chamada="GARANTA A SUA NO DIRECT"),
+    dict(arquivo="reserva_hoje_30-12.jpg", numero="30/12", acima=None,
+         titulo=["POUCAS VAGAS", "PARA HOJE."], tamanho=150, abaixo=None,
+         chamada="GARANTA JÁ A SUA NO DIRECT"),
     dict(arquivo="reserva_reveillon_31-12.jpg", numero="31/12", acima=None,
          titulo=["VAI PASSAR A VIRADA", "DO ANO SEM A RÉGUA?"], tamanho=110,
          abaixo="ÚLTIMAS VAGAS", chamada="AGENDE NO DIRECT"),
