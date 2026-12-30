@@ -1,99 +1,183 @@
 #!/usr/bin/env python3
-"""Gera as artes 9:16 de reserva. Uso: gerar_artes.py FOTO [PASTA_DE_SAIDA]"""
+"""Gera as artes 9:16 de reserva, em estilo pôster de cinema.
+
+Uso: gerar_artes.py FOTO [PASTA_DE_SAIDA]
+
+O número gigante passa por trás da pessoa. O recorte (CONTORNO) foi traçado
+para a foto do perfil de boné; outra foto precisa de outro contorno.
+"""
 import sys
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 W, H = 1080, 1920
-INICIO_GRADIENTE = 0.62
-OPACIDADE_MAX = 0.75
-MARGEM_LATERAL = 80
-MARGEM_INFERIOR = 270  # livre da barra de resposta dos Stories
+AQUI = Path(__file__).resolve().parent
+VERMELHO = (200, 20, 28)  # cor da marca, a mesma do cartão fidelidade
 BRANCO, CINZA = (255, 255, 255), (230, 230, 230)
-FONTES = [
-    "DejaVuSans-Bold.ttf",
-    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-    "LiberationSans-Bold.ttf",
-    "arialbd.ttf",
-    "Arial Bold.ttf",
-]
+CHAMADA = "AGENDE NO DIRECT"
 ARTES = [
-    ("reserva_hoje_30-12.jpg", "HOJE, 30/12", "Últimas vagas."),
-    ("reserva_reveillon_31-12.jpg", "RÉVEILLON, 31/12", "Chega virando o ano no corte."),
+    # arquivo, número ao fundo, data, linhas do título, tamanho do título
+    ("reserva_hoje_30-12.jpg", "30", "HOJE, 30/12", ["ÚLTIMAS VAGAS."], 156),
+    ("reserva_reveillon_31-12.jpg", "31", "RÉVEILLON, 31/12",
+     ["CHEGA VIRANDO", "O ANO NO CORTE."], 148),
 ]
-CHAMADA = "Agende no direct"
+# Contorno iluminado, do braço esquerdo ao direito, na foto já em 1080x1920
+CONTORNO = [
+    (243, 1071), (255, 1000), (269, 927), (279, 885), (291, 847), (312, 818),
+    (365, 779), (380, 745), (411, 719), (396, 688), (401, 656), (420, 648),
+    (417, 615), (420, 583), (432, 557), (458, 529), (490, 516), (542, 515),
+    (573, 526), (599, 549), (627, 586), (693, 596), (682, 617), (656, 633),
+    (631, 638), (651, 667), (638, 682), (646, 693), (646, 724), (637, 767),
+    (677, 786), (726, 828), (766, 894), (801, 934), (798, 960), (786, 988),
+]
+# Fechamento por baixo, onde o corpo some no preto
+BASE = [(766, 1052), (729, 1146), (729, H), (260, H), (234, 1260)]
 
 
-def achar_fonte():
-    for nome in FONTES:
-        try:
-            ImageFont.truetype(nome, 40)
-        except OSError:
-            continue
-        if "DejaVuSans-Bold" not in nome:
-            print(f"AVISO: DejaVuSans-Bold não encontrada; usando {nome}")
-        return nome
-    print("AVISO: nenhuma fonte em negrito encontrada; usando a fonte padrão")
-    return None
+def fonte(arquivo, tamanho):
+    try:
+        return ImageFont.truetype(str(AQUI / "fontes" / arquivo), tamanho)
+    except OSError:
+        print(f"AVISO: {arquivo} não encontrada; usando a fonte padrão")
+        return ImageFont.load_default(tamanho)
 
 
-def fonte(nome, tamanho):
-    return ImageFont.truetype(nome, tamanho) if nome else ImageFont.load_default(tamanho)
-
-
-def quebrar(texto, f):
-    """Uma linha se couber; senão, as duas linhas mais equilibradas."""
-    limite = W - 2 * MARGEM_LATERAL
-    if f.getlength(texto) <= limite:
-        return [texto]
-    p = texto.split()
-    opcoes = [(" ".join(p[:i]), " ".join(p[i:])) for i in range(1, len(p))]
-    largura = lambda linhas: max(map(f.getlength, linhas))
-    melhor = min(opcoes, key=largura, default=None)
-    if melhor is None or largura(melhor) > limite:
-        raise ValueError(f"Título não cabe em duas linhas: {texto!r}")
-    return list(melhor)
-
-
-def preparar_fundo(foto):
-    with Image.open(foto) as im:
+def abrir_foto(caminho):
+    with Image.open(caminho) as im:
         im = ImageOps.exif_transpose(im).convert("RGB")
-        im = ImageOps.fit(im, (W, H), Image.Resampling.LANCZOS, centering=(0.5, 0.5))
-    y0 = int(H * INICIO_GRADIENTE)
-    mascara = Image.new("L", (1, H), 0)
-    for y in range(y0, H):
-        mascara.putpixel((0, y), round(255 * OPACIDADE_MAX * (y - y0) / (H - 1 - y0)))
-    im.paste((0, 0, 0), (0, 0, W, H), mascara.resize((W, H)))
-    return im
+        return ImageOps.fit(im, (W, H), Image.Resampling.LANCZOS)
 
 
-def criar(fundo, nome_fonte, data, titulo, destino):
-    im = fundo.copy()
+def mascara_pessoa(foto):
+    """Ajusta o contorno ao pixel mais claro da borda e devolve a máscara."""
+    luz = np.asarray(foto.convert("L").filter(ImageFilter.GaussianBlur(1)), float)
+    pontos = []
+    for a, b in zip(CONTORNO, CONTORNO[1:]):
+        a, b = np.array(a, float), np.array(b, float)
+        comp = np.hypot(*(b - a))
+        normal = np.array([-(b - a)[1], (b - a)[0]]) / comp
+        for t in np.arange(0, 1, 4 / comp):
+            p = a + t * (b - a)
+            desvios = np.arange(-9, 10)
+            q = p + desvios[:, None] * normal
+            v = luz[q[:, 1].astype(int), q[:, 0].astype(int)] - abs(desvios) * 1.5
+            pontos.append(p + normal * desvios[v.argmax()] if v.max() > 45 else p)
+    pts = np.array(pontos)
+    suave = np.array([np.median(pts[max(0, i - 2):i + 3], axis=0) for i in range(len(pts))])
+    m = Image.new("L", (W * 2, H * 2), 0)
+    ImageDraw.Draw(m).polygon([(x * 2, y * 2) for x, y in [*map(tuple, suave), *BASE]], fill=255)
+    m = m.resize((W, H), Image.Resampling.LANCZOS).filter(ImageFilter.GaussianBlur(0.8))
+    return np.asarray(m, float)[..., None] / 255
+
+
+def nevoa(rng):
+    """Ruído em várias escalas, de 0 a 1."""
+    total = np.zeros((H, W))
+    for n, peso in ((3, 1), (6, .6), (12, .35), (24, .2), (48, .1)):
+        r = Image.fromarray((rng.random((n * 2, n)) * 255).astype("uint8"))
+        total += peso * np.asarray(r.resize((W, H), Image.Resampling.BICUBIC), float)
+    total -= total.min()
+    return total / total.max()
+
+
+def camada_numero(numero, topo=235, altura=850, largura=960):
+    """Número gigante como máscara, esticado até ocupar a caixa."""
+    f = fonte("Anton-Regular.ttf", 900)
+    x0, y0, x1, y1 = f.getbbox(numero)
+    g = Image.new("L", (int(x1 - x0), int(y1 - y0)), 0)
+    ImageDraw.Draw(g).text((-x0, -y0), numero, font=f, fill=255)
+    m = Image.new("L", (W, H), 0)
+    m.paste(g.resize((largura, altura), Image.Resampling.LANCZOS), ((W - largura) // 2, topo))
+    return m
+
+
+def compor(foto, pessoa, numero):
+    rng = np.random.default_rng(12)
+    y, x = np.mgrid[0:H, 0:W]
+    fumaca = nevoa(rng)
+    m = camada_numero(numero)
+    letra = np.asarray(m, float) / 255
+    halo = np.asarray(m.filter(ImageFilter.GaussianBlur(70)), float) / 255
+
+    # Luz do número: mais forte atrás da cabeça, sumindo na névoa embaixo
+    foco = np.exp(-(((x - 560) / 620) ** 2 + ((y - 600) / 560) ** 2))
+    some = np.clip((1090 - y) / 420, 0, 1) ** 0.8
+    forca = letra * (0.42 + 0.68 * foco) * (0.72 + 0.4 * fumaca) * some
+    brilho = halo * 0.26 * (0.4 + fumaca) * np.clip((1350 - y) / 600, 0, 1)
+    cor = np.array(VERMELHO, float) / 255
+    fundo = np.clip((forca + brilho)[..., None] * cor * 1.08, 0, 1)
+
+    # "Screen" fora da pessoa preserva a luz de contorno; dentro, foto intacta
+    f = np.asarray(foto, float) / 255
+    img = f * pessoa + (1 - (1 - f) * (1 - fundo)) * (1 - pessoa)
+
+    # Base escura para o texto; grão fora da pessoa e na base já apagada
+    base = np.clip((y / H - 0.56) / 0.2, 0, 1)
+    img *= (1 - 0.86 * base * base * (3 - 2 * base))[..., None]
+    grao = rng.normal(0, 0.014, (H, W))[..., None] * np.maximum(1 - pessoa, base[..., None])
+    img = np.clip(img + grao, 0, 1)
+    return Image.fromarray((img * 255).round().astype("uint8"))
+
+
+def largura_espacada(texto, f, esp):
+    return sum(f.getlength(c) + esp for c in texto) - esp
+
+
+def texto_espacado(d, y, texto, f, cor, esp):
+    x = (W - largura_espacada(texto, f, esp)) / 2
+    for c in texto:
+        d.text((x, y), c, font=f, fill=cor, anchor="ls")
+        x += f.getlength(c) + esp
+
+
+def escrever(im, data, linhas, tamanho):
     d = ImageDraw.Draw(im)
-    f_data, f_tit, f_cta = (fonte(nome_fonte, t) for t in (38, 72, 40))
-    # Linhas de base, de baixo para cima
-    y = H - MARGEM_INFERIOR
-    d.text((W / 2, y), CHAMADA, font=f_cta, fill=BRANCO, anchor="ms")
-    y -= 100
-    linhas = quebrar(titulo, f_tit)
+    # Botão da chamada
+    f_cta = fonte("BarlowCondensed-SemiBold.ttf", 50)
+    larg = largura_espacada(CHAMADA, f_cta, 7) + 110
+    d.rectangle(((W - larg) / 2, 1562, (W + larg) / 2, 1652), fill=VERMELHO)
+    texto_espacado(d, 1624, CHAMADA, f_cta, BRANCO, 7)
+
+    # Título, com degradê metálico discreto e sombra
+    f_tit = fonte("Anton-Regular.ttf", tamanho)
+    caixa_alta = -f_tit.getbbox("H", anchor="ls")[1]
+    passo = caixa_alta + 30
+    m = Image.new("L", (W, H), 0)
+    dm = ImageDraw.Draw(m)
+    tons = np.full((H, W), 255.0)
+    y = 1508
     for linha in reversed(linhas):
-        d.text((W / 2, y), linha, font=f_tit, fill=BRANCO, anchor="ms")
-        y -= 88
-    d.text((W / 2, y - 8), data, font=f_data, fill=CINZA, anchor="ms")
-    im.save(destino, quality=95, subsampling=0)
+        dm.text((W / 2, y), linha, font=f_tit, fill=255, anchor="ms")
+        ini = int(y - caixa_alta)
+        tons[ini:y + 1] = np.linspace(255, 196, y + 1 - ini)[:, None]
+        y -= passo
+    im.paste((0, 0, 0), (0, 0), m.filter(ImageFilter.GaussianBlur(16)).point(lambda v: int(v * .8)))
+    im.paste(Image.fromarray(tons.astype("uint8")).convert("RGB"), (0, 0), m)
+
+    # Data entre dois fios
+    acento = 34 if linhas[0][0] in "ÁÉÍÓÚÂÊÔ" else 0
+    y = int(y + passo - caixa_alta - 44 - acento)
+    f_data = fonte("BarlowCondensed-SemiBold.ttf", 54)
+    texto_espacado(d, y, data, f_data, CINZA, 9)
+    meia = largura_espacada(data, f_data, 9) / 2 + 28
+    for a, b in ((90, W / 2 - meia), (W / 2 + meia, W - 90)):
+        d.rectangle((a, y - 20, b, y - 18), fill=VERMELHO)
 
 
 def main():
     if len(sys.argv) not in (2, 3):
         sys.exit(__doc__)
-    saida = Path(sys.argv[2]) if len(sys.argv) == 3 else Path(__file__).parent / "saida"
+    saida = Path(sys.argv[2]) if len(sys.argv) == 3 else AQUI / "saida"
     saida.mkdir(parents=True, exist_ok=True)
-    nome_fonte = achar_fonte()
-    fundo = preparar_fundo(sys.argv[1])
-    for arquivo, data, titulo in ARTES:
-        destino = saida / arquivo
-        criar(fundo, nome_fonte, data, titulo, destino)
-        print(destino.resolve())
+    foto = abrir_foto(sys.argv[1])
+    pessoa = mascara_pessoa(foto)
+    for arquivo, numero, data, linhas, tamanho in ARTES:
+        im = compor(foto, pessoa, numero)
+        escrever(im, data, linhas, tamanho)
+        im.save(saida / arquivo, quality=95, subsampling=0)
+        print((saida / arquivo).resolve())
 
 
 if __name__ == "__main__":
