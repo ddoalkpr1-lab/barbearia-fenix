@@ -2,6 +2,7 @@
 """Gera as artes 9:16 de reserva, em estilo pôster de cinema.
 
 Uso: gerar_artes.py FOTO [PASTA_DE_SAIDA]
+As fotos dos cortes ficam em artes/fotos/ (fora do repositório).
 
 A data gigante passa por trás da pessoa. O recorte (CONTORNO) foi traçado
 para a foto do perfil de boné; outra foto precisa de outro contorno.
@@ -15,15 +16,24 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
 W, H = 1080, 1920
 AQUI = Path(__file__).resolve().parent
 VERMELHO = (200, 20, 28)  # cor da marca, a mesma do cartão fidelidade
-BRANCO, CINZA = (255, 255, 255), (230, 230, 230)
+BRANCO = (255, 255, 255)
 ARTES = [
-    dict(arquivo="reserva_hoje_30-12.jpg", numero="30/12", acima=None,
-         titulo=["POUCAS VAGAS", "DE CORTE HOJE."], tamanho=150, abaixo=None,
-         chamada="GARANTA JÁ A SUA NO DIRECT"),
-    dict(arquivo="reserva_reveillon_31-12.jpg", numero="31/12", acima=None,
-         titulo=["VAI PASSAR A VIRADA", "DO ANO SEM A RÉGUA?"], tamanho=110,
-         abaixo="ÚLTIMAS VAGAS DE CORTE", chamada="AGENDE NO DIRECT"),
+    dict(arquivo="reserva_hoje_30-12.jpg", numero="30/12",
+         titulo=["POUCAS VAGAS DE CORTE HOJE."], tamanho=79,
+         chamada="GARANTA JÁ A SUA NO DIRECT",
+         cortes=["IMG_8038.jpeg", "IMG_7468.jpeg", "IMG_6456.jpeg"]),
+    dict(arquivo="reserva_reveillon_31-12.jpg", numero="31/12",
+         titulo=["VAI PASSAR A VIRADA", "DO ANO SEM A RÉGUA?"], tamanho=74,
+         chamada="ÚLTIMAS VAGAS. AGENDE NO DIRECT",
+         cortes=["IMG_6456.jpeg", "IMG_8059.jpeg", "IMG_8038.jpeg"]),
 ]
+# Enquadramento da cabeça em cada foto, em fração: esquerda, topo e largura
+ENQUADRE = {
+    "IMG_8038.jpeg": (230 / 1126, 612 / 2000, 700 / 1126),
+    "IMG_8059.jpeg": (50 / 1126, 795 / 2000, 760 / 1126),
+    "IMG_7468.jpeg": (415 / 1500, 655 / 2000, 670 / 1500),
+    "IMG_6456.jpeg": (212 / 828, 600 / 1792, 590 / 828),
+}
 # Contorno iluminado, do braço esquerdo ao direito, na foto já em 1080x1920
 CONTORNO = [
     (243, 1071), (255, 1000), (269, 927), (279, 885), (291, 847), (312, 818),
@@ -143,26 +153,31 @@ def texto_espacado(d, y, texto, f, cor, esp):
         x += f.getlength(c) + esp
 
 
-def linha_com_fios(d, y, texto):
-    f = fonte("BarlowCondensed-SemiBold.ttf", 54)
-    texto_espacado(d, y, texto, f, CINZA, 9)
-    meia = largura_espacada(texto, f, 9) / 2 + 28
-    for a, b in ((90, W / 2 - meia), (W / 2 + meia, W - 90)):
-        d.rectangle((a, y - 20, b, y - 18), fill=VERMELHO)
+def faixa_de_cortes(im, nomes, base, altura=250, margem=90, vao=16):
+    """Fotos lado a lado, só enquadradas e em preto e branco, com fio vermelho."""
+    d = ImageDraw.Draw(im)
+    larg = (W - 2 * margem - vao * (len(nomes) - 1)) // len(nomes)
+    for i, nome in enumerate(nomes):
+        with Image.open(AQUI / "fotos" / nome) as foto:
+            foto = ImageOps.exif_transpose(foto).convert("L")
+        esq, topo, l = ENQUADRE[nome]
+        x0, y0, lc = esq * foto.width, topo * foto.height, l * foto.width
+        foto = foto.resize((larg, altura), Image.Resampling.LANCZOS,
+                           box=(x0, y0, x0 + lc, y0 + lc * altura / larg))
+        x, y = margem + i * (larg + vao), base - altura
+        im.paste(foto.convert("RGB"), (x, y))
+        d.rectangle((x, y, x + larg - 1, y + altura - 1), outline=VERMELHO, width=2)
 
 
 def escrever(im, arte):
     d = ImageDraw.Draw(im)
     # Botão da chamada
-    f_cta = fonte("BarlowCondensed-SemiBold.ttf", 50)
-    larg = largura_espacada(arte["chamada"], f_cta, 7) + 110
-    d.rectangle(((W - larg) / 2, 1562, (W + larg) / 2, 1652), fill=VERMELHO)
-    texto_espacado(d, 1624, arte["chamada"], f_cta, BRANCO, 7)
+    f_cta = fonte("BarlowCondensed-SemiBold.ttf", 42)
+    larg = largura_espacada(arte["chamada"], f_cta, 5) + 90
+    d.rectangle(((W - larg) / 2, 1578, (W + larg) / 2, 1652), fill=VERMELHO)
+    texto_espacado(d, 1629, arte["chamada"], f_cta, BRANCO, 5)
 
-    y = 1508
-    if arte["abaixo"]:
-        linha_com_fios(d, y, arte["abaixo"])
-        y -= 88
+    y = 1534
 
     # Título, com degradê metálico discreto e sombra
     f_tit = fonte("Anton-Regular.ttf", arte["tamanho"])
@@ -176,12 +191,11 @@ def escrever(im, arte):
         tons[int(ini):y + 1] = np.linspace(255, 196, y + 1 - int(ini))[:, None]
         # Próxima linha acima, com folga para o acento
         topo = y + f_tit.getbbox(linha, anchor="ls")[1]
-        y = int(min(topo - 16, ini - 30))
+        y = int(min(topo - 10, ini - 20))
     im.paste((0, 0, 0), (0, 0), m.filter(ImageFilter.GaussianBlur(16)).point(lambda v: int(v * .8)))
     im.paste(Image.fromarray(tons.astype("uint8")).convert("RGB"), (0, 0), m)
 
-    if arte["acima"]:
-        linha_com_fios(d, y - 20, arte["acima"])
+    faixa_de_cortes(im, arte["cortes"], y - 16)
 
 
 def main():
