@@ -3,7 +3,7 @@
 
 Uso: gerar_artes.py FOTO [PASTA_DE_SAIDA]
 
-O número gigante passa por trás da pessoa. O recorte (CONTORNO) foi traçado
+A data gigante passa por trás da pessoa. O recorte (CONTORNO) foi traçado
 para a foto do perfil de boné; outra foto precisa de outro contorno.
 """
 import sys
@@ -16,12 +16,13 @@ W, H = 1080, 1920
 AQUI = Path(__file__).resolve().parent
 VERMELHO = (200, 20, 28)  # cor da marca, a mesma do cartão fidelidade
 BRANCO, CINZA = (255, 255, 255), (230, 230, 230)
-CHAMADA = "AGENDE NO DIRECT"
 ARTES = [
-    # arquivo, número ao fundo, data, linhas do título, tamanho do título
-    ("reserva_hoje_30-12.jpg", "30", "HOJE, 30/12", ["ÚLTIMAS VAGAS."], 156),
-    ("reserva_reveillon_31-12.jpg", "31", "RÉVEILLON, 31/12",
-     ["CHEGA VIRANDO", "O ANO NO CORTE."], 148),
+    dict(arquivo="reserva_hoje_30-12.jpg", numero="30/12", acima="HOJE",
+         titulo=["ÚLTIMAS VAGAS."], tamanho=156, abaixo=None,
+         chamada="GARANTA A SUA NO DIRECT"),
+    dict(arquivo="reserva_reveillon_31-12.jpg", numero="31/12", acima=None,
+         titulo=["VAI PASSAR A VIRADA", "DO ANO SEM A RÉGUA?"], tamanho=110,
+         abaixo="ÚLTIMAS VAGAS", chamada="AGENDE NO DIRECT"),
 ]
 # Contorno iluminado, do braço esquerdo ao direito, na foto já em 1080x1920
 CONTORNO = [
@@ -82,7 +83,7 @@ def nevoa(rng):
     return total / total.max()
 
 
-def camada_numero(numero, topo=235, altura=850, largura=960):
+def camada_numero(numero, topo=215, altura=760, largura=1000):
     """Número gigante como máscara, esticado até ocupar a caixa."""
     f = fonte("Anton-Regular.ttf", 900)
     x0, y0, x1, y1 = f.getbbox(numero)
@@ -132,38 +133,45 @@ def texto_espacado(d, y, texto, f, cor, esp):
         x += f.getlength(c) + esp
 
 
-def escrever(im, data, linhas, tamanho):
+def linha_com_fios(d, y, texto):
+    f = fonte("BarlowCondensed-SemiBold.ttf", 54)
+    texto_espacado(d, y, texto, f, CINZA, 9)
+    meia = largura_espacada(texto, f, 9) / 2 + 28
+    for a, b in ((90, W / 2 - meia), (W / 2 + meia, W - 90)):
+        d.rectangle((a, y - 20, b, y - 18), fill=VERMELHO)
+
+
+def escrever(im, arte):
     d = ImageDraw.Draw(im)
     # Botão da chamada
     f_cta = fonte("BarlowCondensed-SemiBold.ttf", 50)
-    larg = largura_espacada(CHAMADA, f_cta, 7) + 110
+    larg = largura_espacada(arte["chamada"], f_cta, 7) + 110
     d.rectangle(((W - larg) / 2, 1562, (W + larg) / 2, 1652), fill=VERMELHO)
-    texto_espacado(d, 1624, CHAMADA, f_cta, BRANCO, 7)
+    texto_espacado(d, 1624, arte["chamada"], f_cta, BRANCO, 7)
+
+    y = 1508
+    if arte["abaixo"]:
+        linha_com_fios(d, y, arte["abaixo"])
+        y -= 88
 
     # Título, com degradê metálico discreto e sombra
-    f_tit = fonte("Anton-Regular.ttf", tamanho)
+    f_tit = fonte("Anton-Regular.ttf", arte["tamanho"])
     caixa_alta = -f_tit.getbbox("H", anchor="ls")[1]
-    passo = caixa_alta + 30
     m = Image.new("L", (W, H), 0)
     dm = ImageDraw.Draw(m)
     tons = np.full((H, W), 255.0)
-    y = 1508
-    for linha in reversed(linhas):
+    for linha in reversed(arte["titulo"]):
         dm.text((W / 2, y), linha, font=f_tit, fill=255, anchor="ms")
-        ini = int(y - caixa_alta)
-        tons[ini:y + 1] = np.linspace(255, 196, y + 1 - ini)[:, None]
-        y -= passo
+        ini = y - caixa_alta
+        tons[int(ini):y + 1] = np.linspace(255, 196, y + 1 - int(ini))[:, None]
+        # Próxima linha acima, com folga para o acento
+        topo = y + f_tit.getbbox(linha, anchor="ls")[1]
+        y = int(min(topo - 16, ini - 30))
     im.paste((0, 0, 0), (0, 0), m.filter(ImageFilter.GaussianBlur(16)).point(lambda v: int(v * .8)))
     im.paste(Image.fromarray(tons.astype("uint8")).convert("RGB"), (0, 0), m)
 
-    # Data entre dois fios
-    acento = 34 if linhas[0][0] in "ÁÉÍÓÚÂÊÔ" else 0
-    y = int(y + passo - caixa_alta - 44 - acento)
-    f_data = fonte("BarlowCondensed-SemiBold.ttf", 54)
-    texto_espacado(d, y, data, f_data, CINZA, 9)
-    meia = largura_espacada(data, f_data, 9) / 2 + 28
-    for a, b in ((90, W / 2 - meia), (W / 2 + meia, W - 90)):
-        d.rectangle((a, y - 20, b, y - 18), fill=VERMELHO)
+    if arte["acima"]:
+        linha_com_fios(d, y - 20, arte["acima"])
 
 
 def main():
@@ -173,11 +181,12 @@ def main():
     saida.mkdir(parents=True, exist_ok=True)
     foto = abrir_foto(sys.argv[1])
     pessoa = mascara_pessoa(foto)
-    for arquivo, numero, data, linhas, tamanho in ARTES:
-        im = compor(foto, pessoa, numero)
-        escrever(im, data, linhas, tamanho)
-        im.save(saida / arquivo, quality=95, subsampling=0)
-        print((saida / arquivo).resolve())
+    for arte in ARTES:
+        im = compor(foto, pessoa, arte["numero"])
+        escrever(im, arte)
+        destino = saida / arte["arquivo"]
+        im.save(destino, quality=95, subsampling=0)
+        print(destino.resolve())
 
 
 if __name__ == "__main__":
