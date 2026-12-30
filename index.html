@@ -404,9 +404,12 @@ function desenharPainel() {
 }
 
 function itemLembrete(c) {
-  const texto = "Olá, " + c.nome.trim().split(/\s+/)[0] + "! Aqui é da " + estado.shop +
-    ". Já faz " + plural(c.diasSemVir, "dia", "dias") +
-    " que você não aparece por aqui. Que tal marcar um horário?";
+  // Com o cartão zerado, o cliente pode ainda não ter feito nenhum corte.
+  const texto = "Olá, " + c.nome.trim().split(/\s+/)[0] + "! Já faz " +
+    plural(c.diasSemVir, "dia", "dias") +
+    (c.cortes > 0 ? " desde o seu último corte" : " que você não aparece") +
+    " na Barbearia Fênix 💈 Seu visual merece manutenção, e sua cadeira está te esperando." +
+    " Me diz o melhor horário e eu reservo pra você!";
   return criar("li", {},
     criar("div", { className: "linha" },
       criar("h3", { textContent: c.nome }),
