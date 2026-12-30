@@ -136,7 +136,7 @@
   @media (prefers-reduced-motion: reduce) {
     .carimbo.novo, .selo.festa { animation: none; }
   }
-  .convite { margin-bottom: 12px; text-align: center; }
+  .convite { margin: 28px 0 12px; text-align: center; }
   .qr { margin: 28px 0; text-align: center; font-size: .9rem; }
   .qr-caixa { display: inline-block; padding: 12px; margin-bottom: 8px; border-radius: 12px; background: #fff; }
   .qr-caixa img, .qr-caixa canvas { width: 148px; height: 148px; }
@@ -187,7 +187,7 @@
       </article>
       <div class="qr">
         <div id="cartao-qr" class="qr-caixa" role="img" aria-label="QR code deste cartão"></div>
-        <p class="suave">Aponte a câmera para abrir este cartão.</p>
+        <p class="suave">Peça para o cliente apontar a câmera aqui.</p>
       </div>
       <p class="convite suave">Indique um amigo: você ganha 1 carimbo quando ele vier cortar, e ele já começa com 1.</p>
       <a id="cartao-indicar" class="botao principal largo" target="_blank" rel="noopener">Indicar um amigo</a>
@@ -415,11 +415,13 @@ function desenharCartao({ shop, meta, nome, cortes }, id) {
     "Vai por mim, você vai sair de lá no estilo 😎"
   );
 
+  // O QR code serve para entregar o cartão: só aparece no aparelho do barbeiro.
   // O cartão aparece mesmo que a biblioteca do QR code não carregue.
   const caixa = $("cartao-qr");
   caixa.replaceChildren();
-  caixa.parentElement.hidden = typeof QRCode === "undefined";
-  if (typeof QRCode !== "undefined") {
+  const comQr = !!localStorage.getItem(CHAVE_PIN) && typeof QRCode !== "undefined";
+  caixa.parentElement.hidden = !comQr;
+  if (comQr) {
     new QRCode(caixa, {
       text: location.href, width: 296, height: 296, // o dobro do tamanho na tela, para ficar nítido
       colorDark: "#000000", colorLight: "#ffffff", correctLevel: QRCode.CorrectLevel.M
