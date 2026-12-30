@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gera as artes 9:16 de reserva, em estilo pôster de cinema.
+"""Gera as artes 9:16 de reserva, em estilo pôster de cinema e clima de Réveillon.
 
 Uso: gerar_artes.py FOTO [PASTA_DE_SAIDA]
 
@@ -10,17 +10,21 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 W, H = 1080, 1920
 AQUI = Path(__file__).resolve().parent
-VERMELHO = (200, 20, 28)  # cor da marca, a mesma do cartão fidelidade
+OURO = (222, 178, 92)
+PRETO = (14, 10, 4)
+# Do topo à base da letra: claro, ouro, sombra, reflexo, ouro escuro
+METAL = [(0, (255, 240, 196)), (.22, (236, 190, 98)), (.46, (150, 98, 32)),
+         (.54, (250, 218, 146)), (.78, (204, 150, 62)), (1, (112, 70, 22))]
 BRANCO, CINZA = (255, 255, 255), (230, 230, 230)
 ARTES = [
-    dict(arquivo="reserva_hoje_30-12.jpg", numero="30/12", acima="HOJE",
+    dict(arquivo="reserva_hoje_30-12.jpg", numero="30/12", confetes=130, acima="HOJE",
          titulo=["ÚLTIMAS VAGAS."], tamanho=156, abaixo=None,
          chamada="GARANTA A SUA NO DIRECT"),
-    dict(arquivo="reserva_reveillon_31-12.jpg", numero="31/12", acima=None,
+    dict(arquivo="reserva_reveillon_31-12.jpg", numero="31/12", confetes=330, acima=None,
          titulo=["VAI PASSAR A VIRADA", "DO ANO SEM A RÉGUA?"], tamanho=110,
          abaixo="ÚLTIMAS VAGAS", chamada="AGENDE NO DIRECT"),
 ]
@@ -94,32 +98,109 @@ def camada_numero(numero, topo=215, altura=760, largura=1000):
     return m
 
 
-def compor(foto, pessoa, numero):
+def degrade_metal(topo, altura):
+    t = np.clip((np.arange(H) - topo) / altura, 0, 1)
+    paradas = [q for q, _ in METAL]
+    canais = [np.interp(t, paradas, [c[k] for _, c in METAL]) for k in range(3)]
+    return np.stack(canais, -1)[:, None, :] / 255
+
+
+def bokeh(rng, n):
+    """Luzes desfocadas de festa, concentradas no alto e nas laterais."""
+    camada = Image.new("L", (W, H), 0)
+    for _ in range(n):
+        x, y = rng.uniform(-40, W + 40), rng.uniform(-40, 1150)
+        raio = rng.uniform(14, 62)
+        disco = Image.new("L", (W, H), 0)
+        d = ImageDraw.Draw(disco)
+        v = int(rng.uniform(22, 70))
+        d.ellipse((x - raio, y - raio, x + raio, y + raio), fill=v, outline=int(v * 1.5), width=3)
+        camada = ImageChops.add(camada, disco)
+    return np.asarray(camada.filter(ImageFilter.GaussianBlur(3)), float)[..., None] / 255
+
+
+def confetes(rng, n):
+    """Papel picado dourado caindo, em três planos de foco. RGBA."""
+    final = Image.new("RGBA", (W, H), (*OURO, 0))
+    tons = [(255, 236, 184), (240, 196, 108), (206, 152, 64), (150, 104, 40), (250, 248, 240)]
+    for parte, escala, desfoque in ((.55, .6, 0.4), (.35, 1, 0.8), (.10, 2.1, 5)):
+        plano = Image.new("RGBA", (W * 2, H * 2), (*OURO, 0))
+        d = ImageDraw.Draw(plano)
+        for _ in range(int(n * parte)):
+            x = rng.uniform(0, W)
+            y = 1080 * rng.beta(1.0, 1.5)
+            if rng.random() < .18:  # poucos pelas bordas e no rodapé, longe do texto
+                y = rng.uniform(1690, H)
+            c, l = rng.uniform(9, 20) * escala, rng.uniform(4, 10) * escala
+            a, incl = rng.uniform(0, np.pi), rng.uniform(-.6, .6)
+            u = np.array([np.cos(a), np.sin(a)]) * c
+            v = np.array([-np.sin(a + incl), np.cos(a + incl)]) * l
+            o = np.array([x, y]) * 2
+            alfa = 255 if y < 1100 else 120
+            d.polygon([tuple(o + p) for p in (u + v, u - v, -u - v, v - u)],
+                      fill=(*tons[rng.integers(len(tons))], alfa))
+        plano = plano.resize((W, H), Image.Resampling.LANCZOS)
+        final.alpha_composite(plano.filter(ImageFilter.GaussianBlur(desfoque)))
+    a = np.asarray(final, float) / 255
+    return a[..., :3], a[..., 3:]
+
+
+def brilhos(rng, letra, n=7):
+    """Reflexos em cruz sobre a borda dos números."""
+    borda = np.argwhere((letra[250:620] > .3) & (letra[250:620] < .7)) + (250, 0)
+    luz = np.zeros((H, W))
+    y, x = np.mgrid[0:H, 0:W]
+    escolhidos = []
+    for p in rng.permutation(borda):  # espalhados, a pelo menos 130 px um do outro
+        if all(np.hypot(*(p - q)) > 130 and abs(p[1] - q[1]) > 40 for q in escolhidos):
+            escolhidos.append(p)
+        if len(escolhidos) == n:
+            break
+    for cy, cx in escolhidos:
+        t = rng.uniform(14, 34)
+        dx, dy = abs(x - cx), abs(y - cy)
+        luz += np.exp(-dx / t - dy / 1.4) + np.exp(-dy / t - dx / 1.4)
+        luz += .5 * np.exp(-(dx ** 2 + dy ** 2) / (t * .5) ** 2)
+    return np.clip(luz, 0, 1)[..., None]
+
+
+def compor(foto, pessoa, arte):
     rng = np.random.default_rng(12)
     y, x = np.mgrid[0:H, 0:W]
     fumaca = nevoa(rng)
-    m = camada_numero(numero)
+    m = camada_numero(arte["numero"])
     letra = np.asarray(m, float) / 255
     halo = np.asarray(m.filter(ImageFilter.GaussianBlur(70)), float) / 255
+    ouro = np.array(OURO, float) / 255
 
-    # Luz do número: mais forte atrás da cabeça, sumindo na névoa embaixo
-    foco = np.exp(-(((x - 560) / 620) ** 2 + ((y - 600) / 560) ** 2))
-    some = np.clip((1090 - y) / 420, 0, 1) ** 0.8
-    forca = letra * (0.42 + 0.68 * foco) * (0.72 + 0.4 * fumaca) * some
-    brilho = halo * 0.26 * (0.4 + fumaca) * np.clip((1350 - y) / 600, 0, 1)
-    cor = np.array(VERMELHO, float) / 255
-    fundo = np.clip((forca + brilho)[..., None] * cor * 1.08, 0, 1)
+    # Números em ouro com purpurina, bisel claro na borda e base na névoa
+    foco = np.exp(-(((x - 560) / 700) ** 2 + ((y - 560) / 620) ** 2))
+    some = np.clip((1060 - y) / 330, 0, 1) ** 0.8
+    purpurina = 1 + .13 * rng.normal(size=(H, W)) + .9 * (rng.random((H, W)) > .992)
+    forca = (0.5 + 0.5 * foco) * (0.78 + 0.3 * fumaca) * some
+    metal = degrade_metal(215, 760) * (forca * purpurina)[..., None]
+    dentro = np.asarray(m.filter(ImageFilter.GaussianBlur(3)), float) / 255
+    bisel = np.clip(letra - dentro, 0, 1) * 1.1 * some
+    metal = metal + bisel[..., None] * np.array([1, .93, .74])
+
+    # Fundo: brilho quente, bokeh, números, confete e reflexos
+    calor = halo * 0.3 * (0.4 + fumaca) * np.clip((1350 - y) / 600, 0, 1)
+    fundo = calor[..., None] * ouro + bokeh(rng, arte["confetes"] // 8) * ouro
+    fundo = fundo * (1 - letra[..., None]) + np.clip(metal, 0, 1) * letra[..., None]
+    cor, alfa = confetes(rng, arte["confetes"])
+    fundo = fundo * (1 - alfa) + cor * alfa
+    fundo = np.clip(fundo + brilhos(rng, letra), 0, 1)
+
+    # Base da foto escurecida para o texto
+    base = np.clip((y / H - 0.56) / 0.2, 0, 1)
+    base = (base * base * (3 - 2 * base))[..., None]
+    f = np.asarray(foto, float) / 255 * (1 - 0.86 * base)
+    pessoa = pessoa * (1 - base)
 
     # "Screen" fora da pessoa preserva a luz de contorno; dentro, foto intacta
-    f = np.asarray(foto, float) / 255
     img = f * pessoa + (1 - (1 - f) * (1 - fundo)) * (1 - pessoa)
-
-    # Base escura para o texto; grão fora da pessoa e na base já apagada
-    base = np.clip((y / H - 0.56) / 0.2, 0, 1)
-    img *= (1 - 0.86 * base * base * (3 - 2 * base))[..., None]
-    grao = rng.normal(0, 0.014, (H, W))[..., None] * np.maximum(1 - pessoa, base[..., None])
-    img = np.clip(img + grao, 0, 1)
-    return Image.fromarray((img * 255).round().astype("uint8"))
+    img += rng.normal(0, 0.014, (H, W))[..., None] * (1 - pessoa)
+    return Image.fromarray((np.clip(img, 0, 1) * 255).round().astype("uint8"))
 
 
 def largura_espacada(texto, f, esp):
@@ -138,7 +219,7 @@ def linha_com_fios(d, y, texto):
     texto_espacado(d, y, texto, f, CINZA, 9)
     meia = largura_espacada(texto, f, 9) / 2 + 28
     for a, b in ((90, W / 2 - meia), (W / 2 + meia, W - 90)):
-        d.rectangle((a, y - 20, b, y - 18), fill=VERMELHO)
+        d.rectangle((a, y - 20, b, y - 18), fill=OURO)
 
 
 def escrever(im, arte):
@@ -146,8 +227,8 @@ def escrever(im, arte):
     # Botão da chamada
     f_cta = fonte("BarlowCondensed-SemiBold.ttf", 50)
     larg = largura_espacada(arte["chamada"], f_cta, 7) + 110
-    d.rectangle(((W - larg) / 2, 1562, (W + larg) / 2, 1652), fill=VERMELHO)
-    texto_espacado(d, 1624, arte["chamada"], f_cta, BRANCO, 7)
+    d.rectangle(((W - larg) / 2, 1562, (W + larg) / 2, 1652), fill=OURO)
+    texto_espacado(d, 1624, arte["chamada"], f_cta, PRETO, 7)
 
     y = 1508
     if arte["abaixo"]:
@@ -182,7 +263,7 @@ def main():
     foto = abrir_foto(sys.argv[1])
     pessoa = mascara_pessoa(foto)
     for arte in ARTES:
-        im = compor(foto, pessoa, arte["numero"])
+        im = compor(foto, pessoa, arte)
         escrever(im, arte)
         destino = saida / arte["arquivo"]
         im.save(destino, quality=95, subsampling=0)
