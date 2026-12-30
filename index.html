@@ -11,10 +11,11 @@
 <!-- Adicionar à tela inicial: iPhone e Android -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
-<meta name="apple-mobile-web-app-title" content="Fidelidade">
+<meta name="apple-mobile-web-app-title" content="Barbearia Fênix">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="application-name" content="Fidelidade">
-<link rel="icon" type="image/png" href="icone.png">
+<meta name="application-name" content="Barbearia Fênix">
+<link rel="icon" type="image/png" sizes="192x192" href="icone.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icone-512.png">
 <link rel="apple-touch-icon" href="icone.png">
 <style>
   :root {
@@ -537,12 +538,51 @@ $("sair").addEventListener("click", () => pedirPin());
 
 // ---------- Navegação ----------
 
+/**
+ * Atalho na tela inicial: o Android usa este manifesto para o ícone e para o
+ * endereço de abertura, que muda conforme o cartão. Por isso é gerado aqui.
+ */
+function prepararAtalho(id) {
+  const base = location.origin + location.pathname;
+  const icone = (arquivo, lado, purpose) => ({
+    src: new URL(arquivo, base).href, sizes: lado + "x" + lado, type: "image/png", purpose
+  });
+  const manifesto = {
+    name: "Barbearia Fênix",
+    short_name: "Barbearia Fênix",
+    lang: "pt-BR",
+    start_url: id ? base + "?cartao=" + encodeURIComponent(id) : base,
+    scope: base,
+    display: "standalone",
+    background_color: "#000000",
+    theme_color: "#000000",
+    icons: [
+      icone("icone.png", 192, "any"),
+      icone("icone-512.png", 512, "any"),
+      icone("icone-android.png", 512, "maskable")
+    ]
+  };
+  let link = document.querySelector('link[rel="manifest"]');
+  if (!link) document.head.append(link = criar("link", { rel: "manifest" }));
+  link.href = "data:application/manifest+json," + encodeURIComponent(JSON.stringify(manifesto));
+}
+
 function navegar() {
+  // O atalho do Android abre com ?cartao=ID; o resto do site usa #cartao=ID.
+  const doAtalho = new URLSearchParams(location.search).get("cartao");
+  if (doAtalho) {
+    history.replaceState(null, "", location.pathname +
+      (location.hash || "#cartao=" + encodeURIComponent(doAtalho)));
+  }
   const achado = location.hash.match(/^#cartao=(.+)$/);
   window.scrollTo(0, 0);
-  if (!achado) return abrirPainel();
+  if (!achado) {
+    prepararAtalho();
+    return abrirPainel();
+  }
   let id = achado[1];
   try { id = decodeURIComponent(id); } catch (e) { /* usa o texto original */ }
+  prepararAtalho(id);
   abrirCartao(id);
 }
 
