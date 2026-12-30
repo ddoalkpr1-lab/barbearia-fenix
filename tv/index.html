@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Barbearia Fênix na TV</title>
+<link rel="icon" href="../icone.png">
+<!-- Feito para navegador de TV: CSS e JavaScript antigos de propósito. -->
+<style>
+@font-face { font-family: Anton; src: url(anton.woff2) format("woff2"); }
+@font-face { font-family: Montserrat; font-weight: 600; src: url(montserrat.woff2) format("woff2"); }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #08090b; color: #fff; }
+body { font: 600 2.1vw/1.45 Montserrat, Arial, sans-serif; }
+[hidden] { display: none !important; }
+
+#fundo, #sombra, .cena { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
+#fundo { background: url(fundo.jpg) 100% 50% / cover no-repeat; transform-origin: 85% 55%; animation: passeio 40s ease-in-out infinite alternate; }
+@keyframes passeio { from { transform: scale(1); } to { transform: scale(1.12); } }
+#sombra { background: linear-gradient(90deg, rgba(8,9,11,.9) 0%, rgba(8,9,11,.72) 45%, rgba(8,9,11,.1) 75%, rgba(8,9,11,.25) 100%); }
+
+.cena { display: none; padding: 0 40vw 5vh 6vw; }
+.cena.ativa { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; animation: cena 10s linear both; }
+@keyframes cena { 0% { opacity: 0; } 6% { opacity: 1; } 94% { opacity: 1; } 100% { opacity: 0; } }
+.sobe { animation: sobe .9s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes sobe { from { opacity: 0; transform: translateY(5vh); } to { opacity: 1; transform: none; } }
+.d1 { animation-delay: .3s; } .d2 { animation-delay: .6s; } .d3 { animation-delay: .9s; }
+
+h1 { font: 400 7.4vw/1.12 Anton, Impact, sans-serif; text-transform: uppercase; }
+p { margin-top: 2.6vh; color: #dfe1e6; }
+.fita { width: 17vw; height: 1.1vh; margin-top: 3.4vh; background: repeating-linear-gradient(115deg, #c8141c 0, #c8141c 1vw, #fff 1vw, #fff 2vw, #1c2fb8 2vw, #1c2fb8 3vw, #fff 3vw, #fff 4vw); }
+.logo-grande { width: 33vw; margin-left: 6vw; animation: surge 1.4s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes surge { from { opacity: 0; transform: scale(.8); } to { opacity: 1; transform: none; } }
+#marca { position: absolute; top: 7vh; right: 17.5vw; width: 9vw; }
+#marca.some { visibility: hidden; }
+
+.carimbos { width: 47vw; margin-top: 4vh; }
+.carimbo { float: left; position: relative; width: 7.6vw; height: 7.6vw; margin: 0 1.4vw 1.4vw 0; border: .22vw solid rgba(255,255,255,.4); border-radius: 50%; text-align: center; line-height: 7.1vw; color: rgba(255,255,255,.55); }
+.carimbo span { position: absolute; top: -.22vw; left: -.22vw; width: 7.6vw; height: 7.6vw; border-radius: 50%; background: #fff; animation: carimba .45s cubic-bezier(.2,1.5,.4,1) both; }
+.carimbo svg { width: 4vw; height: 4vw; margin-top: 1.8vw; color: #101114; display: block; margin-left: 1.8vw; }
+.carimbo.premio span { background: #c8141c; font: 400 1.75vw/1.15 Anton, Impact, sans-serif; color: #fff; padding-top: 1.75vw; }
+@keyframes carimba { from { opacity: 0; transform: scale(2.1) rotate(-25deg); } to { opacity: 1; transform: none; } }
+
+.estrelas { margin-top: 4vh; white-space: nowrap; }
+.estrela { display: inline-block; position: relative; width: 8vw; height: 8vw; margin-right: 1vw; }
+.estrela svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; fill: rgba(255,255,255,.18); }
+.estrela svg + svg { fill: #f7b500; animation: carimba .5s cubic-bezier(.2,1.5,.4,1) both; }
+.hora { font: 400 11vw/1.12 Anton, Impact, sans-serif; white-space: nowrap; margin-top: 1vh; }
+.hora small { font-size: .5em; padding: 0 1vw; color: #cfd2d8; }
+
+#musica { position: absolute; right: 4vw; bottom: 6vh; width: 27vw; background: #101114; border: .15vw solid rgba(255,255,255,.22); }
+#musica b { display: block; padding: .7vw 1vw; font-size: 1.25vw; line-height: 1.3; }
+#quadro { position: relative; height: 15.2vw; min-height: 200px; }
+#quadro iframe, #quadro > div { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; }
+
+#inicio { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 5; background: rgba(8,9,11,.94); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 8vw; }
+#inicio img { width: 17vw; }
+button { margin-top: 5vh; padding: 1.1vw 3.4vw; border: .3vw solid #fff; background: #c8141c; color: #fff; font: 400 3vw/1.3 Anton, Impact, sans-serif; cursor: pointer; }
+#aviso { font-size: 1.6vw; }
+
+@media (orientation: portrait) {
+  body { font-size: 4vw; }
+  #fundo { background-position: 88% 50%; }
+  #sombra { background: linear-gradient(180deg, rgba(8,9,11,.88) 0%, rgba(8,9,11,.7) 60%, rgba(8,9,11,.35) 100%); }
+  .cena { padding: 0 7vw 34vh 7vw; }
+  h1 { font-size: 13.5vw; }
+  .fita { width: 34vw; background: repeating-linear-gradient(115deg, #c8141c 0, #c8141c 2vw, #fff 2vw, #fff 4vw, #1c2fb8 4vw, #1c2fb8 6vw, #fff 6vw, #fff 8vw); }
+  .logo-grande { width: 66vw; margin-left: 10vw; }
+  #marca { width: 19vw; right: 7vw; }
+  .carimbos { width: 86vw; }
+  .carimbo { width: 14.6vw; height: 14.6vw; line-height: 14vw; margin: 0 2.4vw 2.4vw 0; }
+  .carimbo span { width: 14.6vw; height: 14.6vw; }
+  .carimbo svg { width: 7.6vw; height: 7.6vw; margin: 3.5vw 0 0 3.5vw; }
+  .carimbo.premio span { font-size: 3.3vw; padding-top: 3.5vw; }
+  .estrela { width: 15vw; height: 15vw; margin-right: 2vw; }
+  .hora { font-size: 16vw; }
+  #musica { left: 7vw; right: 7vw; width: auto; }
+  #musica b { font-size: 3vw; padding: 1.6vw 2vw; }
+  #quadro { height: 48vw; }
+  #inicio img { width: 44vw; }
+  button { font-size: 7vw; padding: 2.4vw 8vw; }
+  #aviso { font-size: 3.4vw; }
+}
+</style>
+</head>
+<body>
+<div id="fundo"></div>
+<div id="sombra"></div>
+<img id="marca" src="logo.png" alt="Barbearia Fênix">
+
+<section class="cena" data-logo="nao">
+  <img class="logo-grande" src="logo.png" alt="Barbearia Fênix">
+</section>
+
+<section class="cena">
+  <h1 class="sobe">10 cortes,<br>1 grátis</h1>
+  <p class="sobe d1">Cada corte vale um carimbo no seu cartão fidelidade. Peça o seu ao barbeiro.</p>
+  <div class="carimbos" id="carimbos"></div>
+</section>
+
+<section class="cena">
+  <h1 class="sobe">Indique<br>um amigo</h1>
+  <div class="fita sobe d1"></div>
+  <p class="sobe d2">Você ganha 1 carimbo quando ele vier cortar.</p>
+  <p class="sobe d3">E o cartão dele já começa com 1.</p>
+</section>
+
+<section class="cena">
+  <h1 class="sobe">Gostou<br>do corte?</h1>
+  <div class="estrelas" id="estrelas"></div>
+  <p class="sobe d3">Procure por Barbearia Fênix no Google e deixe sua avaliação.</p>
+</section>
+
+<section class="cena">
+  <h1 class="sobe">Aberto das</h1>
+  <div class="hora sobe d1">9:00 <small>às</small> 22:00</div>
+  <div class="fita sobe d2"></div>
+</section>
+
+<div id="musica" hidden><b>Tocando agora</b><div id="quadro"><div id="player"></div></div></div>
+
+<div id="inicio">
+  <img src="logo.png" alt="Barbearia Fênix">
+  <button id="comecar" autofocus>COMEÇAR</button>
+  <p id="aviso">Aperte OK no controle da TV</p>
+</div>
+
+<script>
+// Playlist do YouTube que toca na TV (link da playlist ou de um vídeo).
+var PLAYLIST = "";
+var SEGUNDOS = 10; // igual à duração da animação "cena"
+
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var cenas = document.querySelectorAll(".cena");
+  var atual = -1, player = null, comecou = false, parado = 0;
+
+  var tesoura = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 7.8 20 17M8.5 16.2 20 7"/></svg>';
+  var html = "", i;
+  for (i = 1; i <= 10; i++) {
+    html += '<div class="carimbo' + (i === 10 ? " premio" : "") + '">' + i +
+      '<span style="animation-delay:' + (1.2 + i * 0.45) + 's">' + (i === 10 ? "CORTE<br>GRÁTIS" : tesoura) + "</span></div>";
+  }
+  $("carimbos").innerHTML = html;
+  var estrela = '<svg viewBox="0 0 24 24"><path d="M12 1.8l3.1 6.4 7 1-5.1 4.9 1.2 7L12 17.8l-6.2 3.3 1.2-7L1.9 9.2l7-1z"/></svg>';
+  html = "";
+  for (i = 0; i < 5; i++) {
+    html += '<div class="estrela">' + estrela + estrela.replace("<svg", '<svg style="animation-delay:' + (1 + i * 0.5) + 's"') + "</div>";
+  }
+  $("estrelas").innerHTML = html;
+
+  function mostrar(n) {
+    if (atual >= 0) cenas[atual].className = "cena";
+    atual = n % cenas.length;
+    cenas[atual].className = "cena ativa";
+    $("marca").className = cenas[atual].getAttribute("data-logo") ? "some" : "";
+  }
+  window.mostrarCena = mostrar; // usado para gravar o vídeo
+
+  // Aceita link de playlist, link de vídeo ou só o código da playlist.
+  function lerLink(texto) {
+    var m = /[?&]list=([\w-]+)/.exec(texto);
+    if (m) return { lista: m[1] };
+    m = /(?:youtu\.be\/|[?&]v=|\/shorts\/|\/live\/)([\w-]{11})/.exec(texto);
+    if (m) return { video: m[1] };
+    return /^[\w-]{13,}$/.test(texto) ? { lista: texto } : null;
+  }
+
+  function tocar() {
+    var musica = lerLink(PLAYLIST);
+    if (!musica) return;
+    $("musica").hidden = false;
+    window.onYouTubeIframeAPIReady = function () {
+      var opcoes = { autoplay: 1, playsinline: 1, rel: 0, loop: 1 };
+      if (musica.lista) { opcoes.listType = "playlist"; opcoes.list = musica.lista; }
+      else opcoes.playlist = musica.video; // o YouTube exige isto para repetir um vídeo só
+      player = new YT.Player("player", {
+        width: "100%", height: "100%", videoId: musica.video, playerVars: opcoes,
+        events: {
+          onReady: function (e) { e.target.setLoop(true); e.target.playVideo(); },
+          onError: function () { setTimeout(proxima, 3000); }
+        }
+      });
+    };
+    carregarYouTube();
+  }
+  function carregarYouTube() {
+    var s = document.createElement("script");
+    s.src = "https://www.youtube.com/iframe_api";
+    s.onerror = function () { document.body.removeChild(s); setTimeout(carregarYouTube, 15000); };
+    document.body.appendChild(s);
+  }
+  function proxima() { if (player && player.nextVideo) player.nextVideo(); }
+  // Se a música travar (internet caiu, por exemplo), tenta tocar de novo.
+  function vigiar() {
+    if (!player || !player.getPlayerState) return;
+    var s = player.getPlayerState();
+    if (s === 1) { parado = 0; return; }
+    parado++;
+    if (parado % 3 === 0) { if (parado % 6 === 0) proxima(); else player.playVideo(); }
+  }
+
+  function naoApagar() {
+    if (navigator.wakeLock && document.visibilityState === "visible") {
+      navigator.wakeLock.request("screen")["catch"](function () {});
+    }
+  }
+  function comecar() {
+    if (comecou) return;
+    comecou = true;
+    var tela = document.documentElement;
+    var cheia = tela.requestFullscreen || tela.webkitRequestFullscreen;
+    try { var r = cheia && cheia.call(tela); if (r && r["catch"]) r["catch"](function () {}); } catch (e) {}
+    $("inicio").hidden = true;
+    naoApagar();
+    document.addEventListener("visibilitychange", naoApagar);
+    mostrar(0);
+    setInterval(function () { mostrar(atual + 1); }, SEGUNDOS * 1000);
+    setInterval(vigiar, 5000);
+    tocar();
+  }
+  $("comecar").onclick = comecar;
+  document.addEventListener("keydown", function (e) { if (e.keyCode === 13) comecar(); });
+  $("comecar").focus();
+})();
+</script>
+</body>
+</html>
