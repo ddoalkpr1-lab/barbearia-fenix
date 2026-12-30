@@ -3,7 +3,8 @@
  *
  * O script acessa a planilha pelo PLANILHA_ID, então pode ser criado direto
  * em script.google.com, com a mesma conta dona da planilha.
- * O PIN fica em Configurações do projeto > Propriedades do script, chave "PIN".
+ * Os PINs ficam em Configurações do projeto > Propriedades do script: a chave
+ * "PIN" é a do dono; as dos outros barbeiros estão na lista BARBEIROS.
  */
 
 const SHOP_NAME = "BARBEARIA FÊNIX";
@@ -13,7 +14,13 @@ const DIAS_SUMIDO = 28; // padrão; o painel pode trocar (ação "config")
 // Trecho do endereço da planilha entre /d/ e /edit.
 const PLANILHA_ID = "1WiPLRdgGIPQRcExKVqbNmT_-9iyNTZY2IocxxOF-nVs";
 const ABA = "Clientes";
-const COLUNAS = ["id", "nome", "telefone", "cortes", "ultima_visita", "criado_em"];
+// "barbeiro" vazio quer dizer cliente do dono.
+const COLUNAS = ["id", "nome", "telefone", "cortes", "ultima_visita", "criado_em", "barbeiro"];
+
+// Cada um só vê e altera os próprios clientes; o dono vê e altera todos.
+const BARBEIROS = [
+  { nome: "Renan", chave: "PIN_RENAN" }
+];
 
 // ---------- Rotas ----------
 
@@ -37,15 +44,15 @@ function doGet(e) {
 function doPost(e) {
   return responder_(function () {
     const dados = lerCorpo_(e);
-    validarPin_(dados.pin);
+    const quem = identificar_(dados.pin); // "" é o dono
 
     switch (dados.action) {
-      case "list":   return listar_();
-      case "add":    return comTrava_(function () { return adicionar_(dados); });
-      case "cut":    return comTrava_(function () { return marcarCorte_(dados.id); });
-      case "redeem": return comTrava_(function () { return resgatar_(dados.id); });
-      case "delete": return comTrava_(function () { return apagar_(dados.id); });
-      case "config": return comTrava_(function () { return configurar_(dados); });
+      case "list":   return listar_(quem);
+      case "add":    return comTrava_(function () { return adicionar_(dados, quem); });
+      case "cut":    return comTrava_(function () { return marcarCorte_(dados.id, quem); });
+      case "redeem": return comTrava_(function () { return resgatar_(dados.id, quem); });
+      case "delete": soDono_(quem); return comTrava_(function () { return apagar_(dados.id); });
+      case "config": soDono_(quem); return comTrava_(function () { return configurar_(dados); });
       default:       throw new Error("Ação inválida");
     }
   });
@@ -53,21 +60,24 @@ function doPost(e) {
 
 // ---------- Ações ----------
 
-function listar_() {
+function listar_(quem) {
   const aba = abrirAba_();
   const clientes = lerLinhas_(aba)
     .filter(function (linha) { return String(linha[0]).trim() !== ""; })
     .map(paraCliente_)
+    .filter(function (c) { return !quem || c.barbeiro === quem; })
     .sort(function (a, b) { return a.nome.localeCompare(b.nome, "pt-BR"); });
   return {
     shop: SHOP_NAME,
     meta: META_CORTES,
     diasSumido: diasSumido_(),
+    dono: !quem,
+    barbeiros: quem ? [] : BARBEIROS.map(function (b) { return b.nome; }),
     clientes: clientes
   };
 }
 
-function adicionar_(dados) {
+function adicionar_(dados, quem) {
   // Remove sinais iniciais para o nome nunca virar fórmula na planilha.
   const nome = String(dados.nome || "").replace(/^[\s=+\-@]+/, "").trim().slice(0, 80);
   const telefone = String(dados.telefone || "").replace(/\D/g, "").replace(/^0+/, "");
@@ -78,7 +88,7 @@ function adicionar_(dados) {
 
   const aba = abrirAba_();
   const id = "c" + Utilities.getUuid().replace(/-/g, "").slice(0, 12);
-  const linha = [id, nome, telefone, 0, "", new Date()];
+  const linha = [id, nome, telefone, 0, "", new Date(), quem];
   const numero = aba.getLastRow() + 1;
   if (numero > aba.getMaxRows()) aba.insertRowAfter(aba.getMaxRows());
 
@@ -87,9 +97,9 @@ function adicionar_(dados) {
   return { cliente: paraCliente_(linha) };
 }
 
-function marcarCorte_(id) {
+function marcarCorte_(id, quem) {
   const aba = abrirAba_();
-  const achado = buscar_(aba, id);
+  const achado = buscar_(aba, id, quem);
   const cortes = achado.cliente.cortes + 1;
   const agora = new Date();
 
@@ -99,9 +109,9 @@ function marcarCorte_(id) {
   return { cliente: paraCliente_(achado.linha) };
 }
 
-function resgatar_(id) {
+function resgatar_(id, quem) {
   const aba = abrirAba_();
-  const achado = buscar_(aba, id);
+  const achado = buscar_(aba, id, quem);
 
   aba.getRange(achado.numero, 4).setValue(0);
   achado.linha[3] = 0;
@@ -124,7 +134,7 @@ function configurar_(dados) {
   }
   PropertiesService.getScriptProperties().setProperty("DIAS_SUMIDO", String(dias));
   diasSumidoLido_ = dias;
-  return listar_();
+  return listar_("");
 }
 
 let diasSumidoLido_ = null; // lê a propriedade uma vez só por execução
@@ -151,7 +161,12 @@ function abrirPlanilha_() {
 function abrirAba_() {
   const planilha = abrirPlanilha_();
   const existente = planilha.getSheetByName(ABA);
-  if (existente && existente.getLastRow() > 0) return existente;
+  if (existente && existente.getLastRow() > 0) {
+    if (existente.getLastColumn() < COLUNAS.length) {
+      comTrava_(function () { completarColunas_(existente); });
+    }
+    return existente;
+  }
 
   // Trava para dois acessos simultâneos não criarem a aba duas vezes.
   return comTrava_(function () {
@@ -166,17 +181,30 @@ function abrirAba_() {
   });
 }
 
+/** Planilha criada antes da coluna "barbeiro": acrescenta o que falta à direita. */
+function completarColunas_(aba) {
+  const tem = aba.getLastColumn();
+  const falta = COLUNAS.length - tem;
+  if (falta <= 0) return;
+  const semEspaco = COLUNAS.length - aba.getMaxColumns();
+  if (semEspaco > 0) aba.insertColumnsAfter(aba.getMaxColumns(), semEspaco);
+  aba.getRange(1, tem + 1, 1, falta).setValues([COLUNAS.slice(tem)]).setFontWeight("bold");
+}
+
 function lerLinhas_(aba) {
   const total = aba.getLastRow() - 1;
   return total > 0 ? aba.getRange(2, 1, total, COLUNAS.length).getValues() : [];
 }
 
-function buscar_(aba, id) {
+/** Com "quem", só encontra os clientes daquele barbeiro. */
+function buscar_(aba, id, quem) {
   const procurado = String(id || "").trim();
   const linhas = procurado ? lerLinhas_(aba) : [];
   for (let i = 0; i < linhas.length; i++) {
     if (String(linhas[i][0]) === procurado) {
-      return { numero: i + 2, linha: linhas[i], cliente: paraCliente_(linhas[i]) };
+      const cliente = paraCliente_(linhas[i]);
+      if (quem && cliente.barbeiro !== quem) break;
+      return { numero: i + 2, linha: linhas[i], cliente: cliente };
     }
   }
   throw new Error("Cliente não encontrado");
@@ -191,7 +219,8 @@ function paraCliente_(linha) {
     telefone: String(linha[2]),
     cortes: Number(linha[3]) || 0,
     diasSemVir: dias,
-    sumido: dias >= diasSumido_()
+    sumido: dias >= diasSumido_(),
+    barbeiro: String(linha[6] || "").trim()
   };
 }
 
@@ -207,13 +236,23 @@ function diasDesde_(valor) {
 
 // ---------- Apoio ----------
 
-function validarPin_(pin) {
-  const correto = String(
-    PropertiesService.getScriptProperties().getProperty("PIN") || ""
-  ).trim();
-  if (!correto || String(pin == null ? "" : pin).trim() !== correto) {
-    throw new Error("PIN inválido");
+/** Diz de quem é o PIN: "" para o dono ou o nome do barbeiro. */
+function identificar_(pin) {
+  const digitado = String(pin == null ? "" : pin).trim();
+  const propriedades = PropertiesService.getScriptProperties();
+  const confere = function (chave) {
+    const correto = String(propriedades.getProperty(chave) || "").trim();
+    return correto !== "" && digitado === correto;
+  };
+  if (confere("PIN")) return "";
+  for (let i = 0; i < BARBEIROS.length; i++) {
+    if (confere(BARBEIROS[i].chave)) return BARBEIROS[i].nome;
   }
+  throw new Error("PIN inválido");
+}
+
+function soDono_(quem) {
+  if (quem) throw new Error("Só o dono da barbearia pode fazer isso");
 }
 
 function lerCorpo_(e) {

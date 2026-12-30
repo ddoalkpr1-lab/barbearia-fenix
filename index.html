@@ -152,6 +152,9 @@
   .dias button { width: auto; min-height: 48px; }
   .topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .bloco { padding: 16px; border: 1px solid var(--linha); border-radius: 12px; background: var(--painel); }
+  .abas { display: flex; gap: 8px; margin-top: 32px; }
+  .abas button { flex: 1; padding: 8px; }
+  .abas button[aria-pressed="true"] { background: var(--prata); border-color: var(--prata); color: #000; }
   ul { list-style: none; margin: 0; padding: 0; }
   li { padding: 16px 0; border-top: 1px solid var(--linha); }
   .linha { display: flex; justify-content: space-between; gap: 12px; }
@@ -225,6 +228,7 @@
       </label>
       <button id="novo-criar" class="principal">Criar cliente</button>
     </form>
+    <div id="abas" class="abas" role="group" aria-label="Clientes de cada barbeiro" hidden></div>
     <h2>Lembretes</h2>
     <form id="form-dias" class="dias" hidden>
       <label>Lembrar após quantos dias sem vir
@@ -251,7 +255,9 @@ const CHAVE_PIN = "barbearia_pin";
 const TESOURA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 7.8 20 17M8.5 16.2 20 7"/></svg>';
 
 const $ = (id) => document.getElementById(id);
-const estado = { shop: "", meta: 10, diasSumido: null, clientes: [], enviando: new Set() };
+// "aba" vazia mostra os clientes de quem entrou; com nome, os daquele barbeiro.
+const inicial = () => ({ diasSumido: null, dono: true, barbeiros: [], aba: "", clientes: [], enviando: new Set() });
+const estado = { shop: "", meta: 10, ...inicial() };
 let visita = 0; // descarta respostas de uma tela que já foi trocada
 
 // ---------- API ----------
@@ -436,7 +442,7 @@ function desenharCartao({ shop, meta, nome, cortes }, id) {
 function pedirPin(mensagem) {
   visita++;
   localStorage.removeItem(CHAVE_PIN);
-  Object.assign(estado, { clientes: [], enviando: new Set() });
+  Object.assign(estado, inicial());
   $("form-cliente").reset();
   $("pin").value = "";
   mostrar("tela-pin");
@@ -467,22 +473,47 @@ async function abrirPainel() {
   }
 }
 
+/** Sem nome, traz os do dono: todos os que não são de outro barbeiro. */
+function clientesDaAba(nome) {
+  return estado.clientes.filter((c) => nome
+    ? c.barbeiro === nome
+    : !estado.barbeiros.includes(c.barbeiro));
+}
+
 function desenharPainel() {
   $("painel-shop").textContent = estado.shop || "Painel do barbeiro";
   const vazio = (texto) => criar("li", { className: "suave", textContent: texto });
 
   // Some enquanto o Apps Script publicado ainda for a versão sem esta ação.
-  $("form-dias").hidden = !estado.diasSumido;
+  $("form-dias").hidden = !estado.diasSumido || !estado.dono;
   if (document.activeElement !== $("dias")) $("dias").value = estado.diasSumido || "";
 
-  const sumidos = estado.clientes.filter((c) => c.sumido)
+  $("abas").hidden = !estado.barbeiros.length;
+  $("abas").replaceChildren(...["", ...estado.barbeiros].map((nome) => {
+    const botao = criar("button", {
+      type: "button",
+      textContent: (nome ? "Clientes do " + nome : "Meus clientes") + " (" + clientesDaAba(nome).length + ")",
+      onclick: () => {
+        estado.aba = nome;
+        desenharPainel();
+        [...$("abas").children].find((b) => b.getAttribute("aria-pressed") === "true").focus();
+      }
+    });
+    botao.setAttribute("aria-pressed", nome === estado.aba);
+    return botao;
+  }));
+
+  const clientes = clientesDaAba(estado.aba);
+  const sumidos = clientes.filter((c) => c.sumido)
     .sort((a, b) => b.diasSemVir - a.diasSemVir);
   $("lembretes").replaceChildren(...(sumidos.length
     ? sumidos.map(itemLembrete)
     : [vazio("Nenhum cliente sumido.")]));
-  $("clientes").replaceChildren(...(estado.clientes.length
-    ? estado.clientes.map(itemCliente)
-    : [vazio("Nenhum cliente na lista. Cadastre o primeiro acima.")]));
+  $("clientes").replaceChildren(...(clientes.length
+    ? clientes.map(itemCliente)
+    : [vazio(estado.aba
+      ? "Nenhum cliente cadastrado por " + estado.aba + "."
+      : "Nenhum cliente na lista. Cadastre o primeiro acima.")]));
 }
 
 function itemLembrete(c) {
@@ -524,7 +555,7 @@ function itemCliente(c) {
   acoes.append(criar("a", {
     className: "botao", href: "#cartao=" + encodeURIComponent(c.id), textContent: "Cartão"
   }));
-  if (estado.diasSumido) {
+  if (estado.diasSumido && estado.dono) {
     acoes.append(criar("button", {
       type: "button", className: "perigo", disabled: enviando, textContent: "Apagar",
       onclick: () => {
@@ -586,6 +617,7 @@ $("form-cliente").addEventListener("submit", async (ev) => {
     if (sessao !== estado.enviando) return;
     estado.clientes = estado.clientes.filter((c) => c.id !== cliente.id).concat(cliente)
       .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+    estado.aba = ""; // o cadastro é sempre de quem entrou
     $("form-cliente").reset();
     avisar("painel-aviso", cliente.nome + " entrou na lista. Toque em Cartão para mostrar o QR code.");
     desenharPainel();
