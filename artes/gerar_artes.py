@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Gera as artes 9:16 de reserva: preto, champanhe e muito respiro.
+"""Gera as artes 9:16 de reserva, em estilo pôster de cinema.
 
 Uso: gerar_artes.py FOTO [PASTA_DE_SAIDA]
 
-A data passa por trás da pessoa. O recorte (CONTORNO) foi traçado para a
-foto do perfil de boné; outra foto precisa de outro contorno.
+A data gigante passa por trás da pessoa. O recorte (CONTORNO) foi traçado
+para a foto do perfil de boné; outra foto precisa de outro contorno.
 """
 import sys
 from pathlib import Path
@@ -14,15 +14,15 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 W, H = 1080, 1920
 AQUI = Path(__file__).resolve().parent
-CHAMPANHE = (226, 196, 140)
-BRANCO = (246, 243, 237)
+VERMELHO = (200, 20, 28)  # cor da marca, a mesma do cartão fidelidade
+BRANCO, CINZA = (255, 255, 255), (230, 230, 230)
 ARTES = [
-    dict(arquivo="reserva_hoje_30-12.jpg", data="30/12",
-         titulo=["Últimas vagas."], tamanho=108,
+    dict(arquivo="reserva_hoje_30-12.jpg", numero="30/12", acima="HOJE",
+         titulo=["ÚLTIMAS VAGAS."], tamanho=156, abaixo=None,
          chamada="GARANTA A SUA NO DIRECT"),
-    dict(arquivo="reserva_reveillon_31-12.jpg", data="31/12",
-         titulo=["Vai passar a virada", "do ano sem a régua?"], tamanho=84,
-         chamada="ÚLTIMAS VAGAS. AGENDE NO DIRECT"),
+    dict(arquivo="reserva_reveillon_31-12.jpg", numero="31/12", acima=None,
+         titulo=["VAI PASSAR A VIRADA", "DO ANO SEM A RÉGUA?"], tamanho=110,
+         abaixo="ÚLTIMAS VAGAS", chamada="AGENDE NO DIRECT"),
 ]
 # Contorno iluminado, do braço esquerdo ao direito, na foto já em 1080x1920
 CONTORNO = [
@@ -37,12 +37,9 @@ CONTORNO = [
 BASE = [(766, 1052), (729, 1146), (729, H), (260, H), (234, 1260)]
 
 
-def fonte(arquivo, tamanho, eixos):
-    """Eixos: [peso, tamanho óptico] na Bodoni; [peso] na Jost."""
+def fonte(arquivo, tamanho):
     try:
-        f = ImageFont.truetype(str(AQUI / "fontes" / arquivo), tamanho)
-        f.set_variation_by_axes(eixos)
-        return f
+        return ImageFont.truetype(str(AQUI / "fontes" / arquivo), tamanho)
     except OSError:
         print(f"AVISO: {arquivo} não encontrada; usando a fonte padrão")
         return ImageFont.load_default(tamanho)
@@ -76,29 +73,53 @@ def mascara_pessoa(foto):
     return np.asarray(m, float)[..., None] / 255
 
 
-def compor(foto, pessoa, data):
-    """Data em champanhe atrás da pessoa, com luz suave e nada mais."""
-    f = fonte("BodoniModa.ttf", 600, [400, 20])
-    x0, y0, x1, y1 = map(int, f.getbbox(data))
-    g = Image.new("L", (x1 - x0, y1 - y0), 0)
-    ImageDraw.Draw(g).text((-x0, -y0), data, font=f, fill=255)
-    largura, topo = 940, 270
-    g = g.resize((largura, round(g.height * largura / g.width)), Image.Resampling.LANCZOS)
+def nevoa(rng):
+    """Ruído em várias escalas, de 0 a 1."""
+    total = np.zeros((H, W))
+    for n, peso in ((3, 1), (6, .6), (12, .35), (24, .2), (48, .1)):
+        r = Image.fromarray((rng.random((n * 2, n)) * 255).astype("uint8"))
+        total += peso * np.asarray(r.resize((W, H), Image.Resampling.BICUBIC), float)
+    total -= total.min()
+    return total / total.max()
+
+
+def camada_numero(numero, topo=215, altura=760, largura=1000):
+    """Número gigante como máscara, esticado até ocupar a caixa."""
+    f = fonte("Anton-Regular.ttf", 900)
+    x0, y0, x1, y1 = f.getbbox(numero)
+    g = Image.new("L", (int(x1 - x0), int(y1 - y0)), 0)
+    ImageDraw.Draw(g).text((-x0, -y0), numero, font=f, fill=255)
     m = Image.new("L", (W, H), 0)
-    m.paste(g, ((W - largura) // 2, topo))
-    letra = np.asarray(m, float)[..., None] / 255
-    halo = np.asarray(m.filter(ImageFilter.GaussianBlur(60)), float)[..., None] / 255
+    m.paste(g.resize((largura, altura), Image.Resampling.LANCZOS), ((W - largura) // 2, topo))
+    return m
 
-    y = np.arange(H)[:, None, None]
-    tom = np.interp(y, [topo, topo + g.height], [1.0, 0.68])
-    fundo = np.clip(letra * tom + halo * 0.10, 0, 1) * np.array(CHAMPANHE) / 255
 
-    base = np.clip((y / H - 0.56) / 0.2, 0, 1)
-    base = base * base * (3 - 2 * base)
-    fo = np.asarray(foto, float) / 255 * (1 - 0.97 * base)
+def compor(foto, pessoa, numero):
+    rng = np.random.default_rng(12)
+    y, x = np.mgrid[0:H, 0:W]
+    fumaca = nevoa(rng)
+    m = camada_numero(numero)
+    letra = np.asarray(m, float) / 255
+    halo = np.asarray(m.filter(ImageFilter.GaussianBlur(70)), float) / 255
+
+    # Luz do número: mais forte atrás da cabeça, sumindo na névoa embaixo
+    foco = np.exp(-(((x - 560) / 620) ** 2 + ((y - 600) / 560) ** 2))
+    some = np.clip((1090 - y) / 420, 0, 1) ** 0.8
+    forca = letra * (0.42 + 0.68 * foco) * (0.72 + 0.4 * fumaca) * some
+    brilho = halo * 0.26 * (0.4 + fumaca) * np.clip((1350 - y) / 600, 0, 1)
+    cor = np.array(VERMELHO, float) / 255
+    fundo = np.clip((forca + brilho)[..., None] * cor * 1.08, 0, 1)
+
     # "Screen" fora da pessoa preserva a luz de contorno; dentro, foto intacta
-    img = fo * pessoa + (1 - (1 - fo) * (1 - fundo)) * (1 - pessoa)
-    return Image.fromarray((np.clip(img, 0, 1) * 255).round().astype("uint8"))
+    f = np.asarray(foto, float) / 255
+    img = f * pessoa + (1 - (1 - f) * (1 - fundo)) * (1 - pessoa)
+
+    # Base escura para o texto; grão fora da pessoa e na base já apagada
+    base = np.clip((y / H - 0.56) / 0.2, 0, 1)
+    img *= (1 - 0.86 * base * base * (3 - 2 * base))[..., None]
+    grao = rng.normal(0, 0.014, (H, W))[..., None] * np.maximum(1 - pessoa, base[..., None])
+    img = np.clip(img + grao, 0, 1)
+    return Image.fromarray((img * 255).round().astype("uint8"))
 
 
 def largura_espacada(texto, f, esp):
@@ -112,15 +133,45 @@ def texto_espacado(d, y, texto, f, cor, esp):
         x += f.getlength(c) + esp
 
 
+def linha_com_fios(d, y, texto):
+    f = fonte("BarlowCondensed-SemiBold.ttf", 54)
+    texto_espacado(d, y, texto, f, CINZA, 9)
+    meia = largura_espacada(texto, f, 9) / 2 + 28
+    for a, b in ((90, W / 2 - meia), (W / 2 + meia, W - 90)):
+        d.rectangle((a, y - 20, b, y - 18), fill=VERMELHO)
+
+
 def escrever(im, arte):
     d = ImageDraw.Draw(im)
-    texto_espacado(d, 1610, arte["chamada"], fonte("Jost.ttf", 36, [500]), CHAMPANHE, 7)
-    d.rectangle((W / 2 - 45, 1518, W / 2 + 45, 1519), fill=CHAMPANHE)
-    f = fonte("BodoniModa.ttf", arte["tamanho"], [500, 11])
-    y = 1440
+    # Botão da chamada
+    f_cta = fonte("BarlowCondensed-SemiBold.ttf", 50)
+    larg = largura_espacada(arte["chamada"], f_cta, 7) + 110
+    d.rectangle(((W - larg) / 2, 1562, (W + larg) / 2, 1652), fill=VERMELHO)
+    texto_espacado(d, 1624, arte["chamada"], f_cta, BRANCO, 7)
+
+    y = 1508
+    if arte["abaixo"]:
+        linha_com_fios(d, y, arte["abaixo"])
+        y -= 88
+
+    # Título, com degradê metálico discreto e sombra
+    f_tit = fonte("Anton-Regular.ttf", arte["tamanho"])
+    caixa_alta = -f_tit.getbbox("H", anchor="ls")[1]
+    m = Image.new("L", (W, H), 0)
+    dm = ImageDraw.Draw(m)
+    tons = np.full((H, W), 255.0)
     for linha in reversed(arte["titulo"]):
-        d.text((W / 2, y), linha, font=f, fill=BRANCO, anchor="ms")
-        y -= round(arte["tamanho"] * 1.2)
+        dm.text((W / 2, y), linha, font=f_tit, fill=255, anchor="ms")
+        ini = y - caixa_alta
+        tons[int(ini):y + 1] = np.linspace(255, 196, y + 1 - int(ini))[:, None]
+        # Próxima linha acima, com folga para o acento
+        topo = y + f_tit.getbbox(linha, anchor="ls")[1]
+        y = int(min(topo - 16, ini - 30))
+    im.paste((0, 0, 0), (0, 0), m.filter(ImageFilter.GaussianBlur(16)).point(lambda v: int(v * .8)))
+    im.paste(Image.fromarray(tons.astype("uint8")).convert("RGB"), (0, 0), m)
+
+    if arte["acima"]:
+        linha_com_fios(d, y - 20, arte["acima"])
 
 
 def main():
@@ -131,7 +182,7 @@ def main():
     foto = abrir_foto(sys.argv[1])
     pessoa = mascara_pessoa(foto)
     for arte in ARTES:
-        im = compor(foto, pessoa, arte["data"])
+        im = compor(foto, pessoa, arte["numero"])
         escrever(im, arte)
         destino = saida / arte["arquivo"]
         im.save(destino, quality=95, subsampling=0)
