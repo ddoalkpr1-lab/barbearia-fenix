@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cartão fidelidade</title>
+<meta name="description" content="Cartão fidelidade da barbearia">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0d0c0a">
+<meta name="color-scheme" content="dark">
+<!-- Adicionar à tela inicial: iPhone e Android -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Fidelidade">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="application-name" content="Fidelidade">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d0c0a'/%3E%3Ccircle cx='16' cy='16' r='9' fill='%23d6a84b'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --fundo: #0d0c0a;
+    --painel: #191713;
+    --linha: #38322a;
+    --ouro: #d6a84b;
+    --ouro-claro: #f0cf86;
+    --texto: #f4eee2;
+    --suave: #b3a893;
+    --erro: #ff9c8a;
+    --titulo: Didot, "Bodoni 72", "Playfair Display", Georgia, serif;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--fundo);
+    color: var(--texto);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-text-size-adjust: 100%;
+  }
+  main {
+    max-width: 480px;
+    margin: 0 auto;
+    padding: calc(20px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom));
+  }
+  h1, h2, h3, p { margin: 0; }
+  h1 { font: 400 1.9rem/1.15 var(--titulo); color: var(--ouro-claro); overflow-wrap: anywhere; }
+  h2 { font: 400 1.3rem/1.2 var(--titulo); color: var(--ouro-claro); margin: 32px 0 12px; }
+  .suave { color: var(--suave); }
+  .aviso { min-height: 1.5em; margin: 12px 0; color: var(--ouro-claro); }
+  .aviso.erro { color: var(--erro); }
+
+  button, .botao {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-height: 44px; padding: 8px 16px;
+    border: 1px solid var(--linha); border-radius: 8px;
+    background: transparent; color: var(--texto);
+    font: inherit; font-weight: 600; line-height: 1.2;
+    text-decoration: none; cursor: pointer;
+  }
+  .principal { background: var(--ouro); border-color: var(--ouro); color: #17120a; }
+  button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 3px solid var(--ouro-claro); outline-offset: 2px; }
+
+  label { display: block; margin-bottom: 12px; font-weight: 600; }
+  input {
+    display: block; width: 100%; min-height: 48px; margin-top: 4px; padding: 8px 12px;
+    border: 1px solid #756955; border-radius: 8px;
+    background: var(--fundo); color: var(--texto); font: inherit;
+  }
+  form button { width: 100%; }
+
+  /* Cartão do cliente */
+  .cartao {
+    overflow: hidden; border: 1px solid var(--ouro); border-radius: 16px;
+    background: var(--painel);
+  }
+  .faixa {
+    height: 12px;
+    background: repeating-linear-gradient(-55deg, var(--ouro) 0 12px, var(--fundo) 12px 24px);
+  }
+  .miolo { padding: 24px 20px; }
+  .dono { margin-top: 4px; font-size: 1.1rem; overflow-wrap: anywhere; }
+  .carimbos { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 24px 0; }
+  .carimbo {
+    display: grid; place-items: center; aspect-ratio: 1;
+    border: 2px dashed #756955; border-radius: 50%;
+    color: var(--suave); font: 400 1.2rem/1 var(--titulo);
+  }
+  .carimbo.feito { border: 2px solid var(--ouro); background: var(--ouro); color: #17120a; }
+  .carimbo svg { width: 54%; height: 54%; }
+  .faltam { font: 400 1.6rem/1.2 var(--titulo); }
+  .selo {
+    display: inline-block; margin-top: 4px; padding: 8px 16px;
+    border: 2px solid var(--ouro); border-radius: 6px;
+    color: var(--ouro-claro); font-weight: 700; font-size: 1.15rem;
+  }
+  .qr { margin: 24px 0; text-align: center; }
+  .qr-caixa { display: inline-block; padding: 16px; margin-bottom: 8px; border-radius: 12px; background: #fff; }
+  .qr-caixa img, .qr-caixa canvas { max-width: 100%; }
+  .largo { width: 100%; }
+  #cartao-voltar { margin-top: 12px; }
+
+  /* Painel do barbeiro */
+  .topo { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .bloco { padding: 16px; border: 1px solid var(--linha); border-radius: 12px; background: var(--painel); }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { padding: 16px 0; border-top: 1px solid var(--linha); }
+  .linha { display: flex; justify-content: space-between; gap: 12px; }
+  .linha h3 { font-size: 1.05rem; min-width: 0; overflow-wrap: anywhere; }
+  .contagem { color: var(--ouro-claro); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <!-- Cartão do cliente: #cartao=ID -->
+  <section id="tela-cartao" hidden>
+    <p id="cartao-aviso" class="aviso" role="status"></p>
+    <div id="cartao-conteudo" hidden>
+      <article class="cartao">
+        <div class="faixa"></div>
+        <div class="miolo">
+          <h1 id="cartao-shop"></h1>
+          <p id="cartao-nome" class="dono"></p>
+          <div id="cartao-carimbos" class="carimbos" role="img"></div>
+          <p id="cartao-faltam" class="faltam"></p>
+          <p id="cartao-selo" class="selo">Prêmio liberado</p>
+        </div>
+      </article>
+      <div class="qr">
+        <div id="cartao-qr" class="qr-caixa" role="img" aria-label="QR code deste cartão"></div>
+        <p class="suave">Aponte a câmera para abrir este cartão.</p>
+      </div>
+      <a id="cartao-indicar" class="botao principal largo" target="_blank" rel="noopener">Indicar um amigo</a>
+    </div>
+    <a id="cartao-voltar" class="botao largo" href="#" hidden>Voltar ao painel</a>
+  </section>
+
+  <!-- Entrada do barbeiro -->
+  <section id="tela-pin" hidden>
+    <h1>Painel do barbeiro</h1>
+    <p id="pin-aviso" class="aviso" role="status"></p>
+    <form id="form-pin" class="bloco">
+      <label>PIN
+        <input id="pin" type="password" autocomplete="current-password" required>
+      </label>
+      <button id="pin-entrar" class="principal">Entrar</button>
+    </form>
+  </section>
+
+  <!-- Painel do barbeiro -->
+  <section id="tela-painel" hidden>
+    <div class="topo">
+      <h1 id="painel-shop">Painel do barbeiro</h1>
+      <button id="sair" type="button">Sair</button>
+    </div>
+    <p id="painel-aviso" class="aviso" role="status"></p>
+    <form id="form-cliente" class="bloco">
+      <label>Nome
+        <input id="novo-nome" autocomplete="off" maxlength="80" required>
+      </label>
+      <label>WhatsApp com DDD
+        <input id="novo-telefone" type="tel" inputmode="tel" autocomplete="off" placeholder="(11) 98765-4321" required>
+      </label>
+      <button id="novo-criar" class="principal">Criar cliente</button>
+    </form>
+    <h2>Lembretes</h2>
+    <ul id="lembretes"></ul>
+    <h2>Clientes</h2>
+    <ul id="clientes"></ul>
+  </section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"
+  integrity="sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNhTDadL4O5SAGapGt4FodqL8My0mA=="
+  crossorigin="anonymous"></script>
+<script>
+"use strict";
+
+// Cole aqui a URL do Aplicativo da Web do Apps Script (termina em /exec).
+const API = "https://script.google.com/macros/s/AKfycbxpn66lpjojjTEVTgkXB_mh3wFU8OshmADPhs0JtDFEIhEhG4A-aObglUE7qHWWuZaj/exec";
+
+const CHAVE_PIN = "barbearia_pin";
+const TESOURA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 7.8 20 17M8.5 16.2 20 7"/></svg>';
+
+const $ = (id) => document.getElementById(id);
+const estado = { shop: "", meta: 10, clientes: [], enviando: new Set() };
+let visita = 0; // descarta respostas de uma tela que já foi trocada
+
+// ---------- API ----------
+
+async function chamar(url, opcoes) {
+  if (!API.startsWith("https://")) {
+    throw new Error("Falta configurar a constante API no index.html.");
+  }
+  let resposta;
+  try {
+    resposta = await fetch(url, { cache: "no-store", ...opcoes });
+  } catch (e) {
+    throw new Error("Sem conexão com o servidor. Verifique a internet e tente de novo.");
+  }
+  let dados;
+  try {
+    dados = await resposta.json();
+  } catch (e) {
+    throw new Error("O servidor não respondeu como esperado. Verifique a publicação do Apps Script.");
+  }
+  if (dados.erro) {
+    const erro = new Error(dados.erro);
+    erro.daApi = true;
+    throw erro;
+  }
+  return dados;
+}
+
+const buscarCartao = (id) => chamar(API + "?action=card&id=" + encodeURIComponent(id));
+
+// text/plain evita a consulta prévia de CORS (preflight), que o Apps Script não atende.
+const enviar = (action, dados) => chamar(API, {
+  method: "POST",
+  headers: { "Content-Type": "text/plain;charset=utf-8" },
+  body: JSON.stringify({ action, pin: localStorage.getItem(CHAVE_PIN) || "", ...dados })
+});
+
+// ---------- Apoio ----------
+
+function criar(tag, props, ...filhos) {
+  const el = Object.assign(document.createElement(tag), props);
+  el.append(...filhos);
+  return el;
+}
+
+function avisar(id, texto, erro) {
+  $(id).textContent = texto || "";
+  $(id).classList.toggle("erro", !!erro);
+}
+
+function mostrar(tela) {
+  for (const id of ["tela-cartao", "tela-pin", "tela-painel"]) $(id).hidden = id !== tela;
+}
+
+const plural = (n, um, varios) => n + " " + (n === 1 ? um : varios);
+
+function linkWhats(texto, telefone) {
+  let numero = String(telefone || "").replace(/\D/g, "");
+  if (numero.length === 10 || numero.length === 11) numero = "55" + numero; // Brasil
+  return "https://wa.me/" + numero + "?text=" + encodeURIComponent(texto);
+}
+
+// ---------- Cartão do cliente ----------
+
+async function abrirCartao(id) {
+  const minha = ++visita;
+  mostrar("tela-cartao");
+  $("cartao-conteudo").hidden = true;
+  $("cartao-voltar").hidden = !localStorage.getItem(CHAVE_PIN);
+  avisar("cartao-aviso", "Carregando cartão…");
+  try {
+    const cartao = await buscarCartao(id);
+    if (minha !== visita) return;
+    avisar("cartao-aviso", "");
+    desenharCartao(cartao);
+  } catch (e) {
+    if (minha === visita) avisar("cartao-aviso", e.message, true);
+  }
+}
+
+function desenharCartao({ shop, meta, nome, cortes }) {
+  const feitos = Math.min(cortes, meta);
+  const faltam = meta - feitos;
+  document.title = shop + " | Cartão fidelidade";
+  $("cartao-shop").textContent = shop;
+  $("cartao-nome").textContent = nome;
+
+  const carimbos = $("cartao-carimbos");
+  carimbos.replaceChildren();
+  carimbos.setAttribute("aria-label", feitos + " de " + meta + " cortes");
+  for (let i = 1; i <= meta; i++) {
+    const c = criar("span", { className: "carimbo" });
+    if (i <= feitos) { c.classList.add("feito"); c.innerHTML = TESOURA; }
+    else c.textContent = i;
+    carimbos.append(c);
+  }
+
+  $("cartao-faltam").textContent = faltam === 1 ? "Falta 1 corte" : "Faltam " + faltam + " cortes";
+  $("cartao-faltam").hidden = faltam === 0;
+  $("cartao-selo").hidden = faltam > 0;
+
+  $("cartao-indicar").href = linkWhats(
+    "Oi! Eu corto o cabelo na " + shop + " e recomendo. Lá tem cartão fidelidade: juntando " +
+    meta + " cortes, você ganha um prêmio. Quando for, diga que " + nome + " indicou!"
+  );
+
+  // O cartão aparece mesmo que a biblioteca do QR code não carregue.
+  const caixa = $("cartao-qr");
+  caixa.replaceChildren();
+  caixa.parentElement.hidden = typeof QRCode === "undefined";
+  if (typeof QRCode !== "undefined") {
+    new QRCode(caixa, {
+      text: location.href, width: 200, height: 200,
+      colorDark: "#000000", colorLight: "#ffffff", correctLevel: QRCode.CorrectLevel.M
+    });
+    caixa.removeAttribute("title");
+  }
+  $("cartao-conteudo").hidden = false;
+}
+
+// ---------- Painel do barbeiro ----------
+
+function pedirPin(mensagem) {
+  visita++;
+  localStorage.removeItem(CHAVE_PIN);
+  Object.assign(estado, { clientes: [], enviando: new Set() });
+  $("form-cliente").reset();
+  $("pin").value = "";
+  mostrar("tela-pin");
+  avisar("pin-aviso", mensagem, !!mensagem);
+}
+
+/** Mostra a falha; se o PIN deixou de valer, volta para a entrada. */
+function tratarErro(e) {
+  if (e.message === "PIN inválido") pedirPin(e.message);
+  else avisar("painel-aviso", e.message, true);
+}
+
+async function abrirPainel() {
+  document.title = "Painel do barbeiro";
+  if (!localStorage.getItem(CHAVE_PIN)) return pedirPin();
+  const minha = ++visita;
+  mostrar("tela-painel");
+  desenharPainel();
+  avisar("painel-aviso", "Carregando clientes…");
+  try {
+    const dados = await enviar("list");
+    if (minha !== visita) return;
+    Object.assign(estado, dados);
+    avisar("painel-aviso", "");
+    desenharPainel();
+  } catch (e) {
+    if (minha === visita) tratarErro(e);
+  }
+}
+
+function desenharPainel() {
+  $("painel-shop").textContent = estado.shop || "Painel do barbeiro";
+  const vazio = (texto) => criar("li", { className: "suave", textContent: texto });
+
+  const sumidos = estado.clientes.filter((c) => c.sumido)
+    .sort((a, b) => b.diasSemVir - a.diasSemVir);
+  $("lembretes").replaceChildren(...(sumidos.length
+    ? sumidos.map(itemLembrete)
+    : [vazio("Nenhum cliente sumido.")]));
+  $("clientes").replaceChildren(...(estado.clientes.length
+    ? estado.clientes.map(itemCliente)
+    : [vazio("Nenhum cliente na lista. Cadastre o primeiro acima.")]));
+}
+
+function itemLembrete(c) {
+  const texto = "Olá, " + c.nome.trim().split(/\s+/)[0] + "! Aqui é da " + estado.shop +
+    ". Já faz " + plural(c.diasSemVir, "dia", "dias") +
+    " que você não aparece por aqui. Que tal marcar um horário?";
+  return criar("li", {},
+    criar("div", { className: "linha" },
+      criar("h3", { textContent: c.nome }),
+      criar("span", { className: "contagem", textContent: plural(c.diasSemVir, "dia", "dias") })),
+    criar("div", { className: "acoes" },
+      criar("a", {
+        className: "botao", href: linkWhats(texto, c.telefone),
+        target: "_blank", rel: "noopener", textContent: "Chamar no WhatsApp"
+      })));
+}
+
+function itemCliente(c) {
+  const enviando = estado.enviando.has(c.id);
+  const acoes = criar("div", { className: "acoes" },
+    criar("button", {
+      type: "button", className: "principal", disabled: enviando,
+      textContent: enviando ? "Enviando…" : "+1 corte",
+      onclick: () => alterar("cut", c, "Corte marcado para " + c.nome + ".")
+    }));
+  if (c.cortes >= estado.meta) {
+    acoes.append(criar("button", {
+      type: "button", disabled: enviando, textContent: "Resgatar",
+      onclick: () => {
+        if (confirm("Resgatar o prêmio de " + c.nome + "? O cartão volta para zero.")) {
+          alterar("redeem", c, "Prêmio de " + c.nome + " resgatado.");
+        }
+      }
+    }));
+  }
+  acoes.append(criar("a", {
+    className: "botao", href: "#cartao=" + encodeURIComponent(c.id), textContent: "Cartão"
+  }));
+  return criar("li", {},
+    criar("div", { className: "linha" },
+      criar("h3", { textContent: c.nome }),
+      criar("span", { className: "contagem", textContent: c.cortes + " de " + estado.meta })),
+    criar("p", { className: "suave", textContent: c.telefone }),
+    acoes);
+}
+
+async function alterar(action, cliente, sucesso) {
+  if (estado.enviando.has(cliente.id)) return;
+  const enviando = estado.enviando; // "Sair" troca o conjunto; esta resposta é então ignorada
+  enviando.add(cliente.id);
+  avisar("painel-aviso", "");
+  desenharPainel();
+  try {
+    const dados = await enviar(action, { id: cliente.id });
+    if (enviando !== estado.enviando) return;
+    estado.clientes = estado.clientes.map((c) => c.id === cliente.id ? dados.cliente : c);
+    avisar("painel-aviso", sucesso);
+  } catch (e) {
+    if (enviando !== estado.enviando) return;
+    // Sem resposta, o servidor pode ter gravado: não repetir às cegas.
+    if (!e.daApi) e.message += " Antes de repetir, recarregue a página e confira os cortes de " + cliente.nome + ".";
+    tratarErro(e);
+  } finally {
+    enviando.delete(cliente.id);
+    if (enviando === estado.enviando) desenharPainel();
+  }
+}
+
+$("form-pin").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  localStorage.setItem(CHAVE_PIN, $("pin").value.trim());
+  abrirPainel();
+});
+
+$("form-cliente").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const botao = $("novo-criar");
+  if (botao.disabled) return;
+  const sessao = estado.enviando;
+  botao.disabled = true;
+  avisar("painel-aviso", "Criando cliente…");
+  try {
+    const { cliente } = await enviar("add", {
+      nome: $("novo-nome").value, telefone: $("novo-telefone").value
+    });
+    if (sessao !== estado.enviando) return;
+    estado.clientes = estado.clientes.filter((c) => c.id !== cliente.id).concat(cliente)
+      .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+    $("form-cliente").reset();
+    avisar("painel-aviso", cliente.nome + " entrou na lista. Toque em Cartão para mostrar o QR code.");
+    desenharPainel();
+  } catch (e) {
+    if (sessao !== estado.enviando) return;
+    if (!e.daApi) e.message += " Antes de repetir, recarregue a página e veja se o cliente já está na lista.";
+    tratarErro(e);
+  } finally {
+    botao.disabled = false;
+  }
+});
+
+$("sair").addEventListener("click", () => pedirPin());
+
+// ---------- Navegação ----------
+
+function navegar() {
+  const achado = location.hash.match(/^#cartao=(.+)$/);
+  window.scrollTo(0, 0);
+  if (!achado) return abrirPainel();
+  let id = achado[1];
+  try { id = decodeURIComponent(id); } catch (e) { /* usa o texto original */ }
+  abrirCartao(id);
+}
+
+window.addEventListener("hashchange", navegar);
+navegar();
+</script>
+</body>
+</html>
