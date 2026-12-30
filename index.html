@@ -6,7 +6,7 @@
 <title>Cartão fidelidade</title>
 <meta name="description" content="Cartão fidelidade da barbearia">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#0d0c0a">
+<meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
 <!-- Adicionar à tela inicial: iPhone e Android -->
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -14,18 +14,21 @@
 <meta name="apple-mobile-web-app-title" content="Fidelidade">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="application-name" content="Fidelidade">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d0c0a'/%3E%3Ccircle cx='16' cy='16' r='9' fill='%23d6a84b'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="icone.png">
+<link rel="apple-touch-icon" href="icone.png">
 <style>
   :root {
-    --fundo: #0d0c0a;
-    --painel: #191713;
-    --linha: #38322a;
-    --ouro: #d6a84b;
-    --ouro-claro: #f0cf86;
-    --texto: #f4eee2;
-    --suave: #b3a893;
-    --erro: #ff9c8a;
-    --titulo: Didot, "Bodoni 72", "Playfair Display", Georgia, serif;
+    --fundo: #000;
+    --painel: #121315;
+    --linha: #34363b;
+    --prata: #d9dadd;
+    --claro: #fff;
+    --texto: #f1f1f3;
+    --suave: #a9abb2;
+    --erro: #ff8f8f;
+    --vermelho: #c8141c;
+    --azul: #1c2fb8;
+    --titulo: Rockwell, "Roboto Slab", Georgia, serif;
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
@@ -43,10 +46,10 @@
     padding: calc(20px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom));
   }
   h1, h2, h3, p { margin: 0; }
-  h1 { font: 400 1.9rem/1.15 var(--titulo); color: var(--ouro-claro); overflow-wrap: anywhere; }
-  h2 { font: 400 1.3rem/1.2 var(--titulo); color: var(--ouro-claro); margin: 32px 0 12px; }
+  h1 { font: 400 1.9rem/1.15 var(--titulo); color: var(--claro); overflow-wrap: anywhere; }
+  h2 { font: 400 1.3rem/1.2 var(--titulo); color: var(--claro); margin: 32px 0 12px; }
   .suave { color: var(--suave); }
-  .aviso { min-height: 1.5em; margin: 12px 0; color: var(--ouro-claro); }
+  .aviso { min-height: 1.5em; margin: 12px 0; color: var(--claro); }
   .aviso.erro { color: var(--erro); }
 
   button, .botao {
@@ -57,42 +60,46 @@
     font: inherit; font-weight: 600; line-height: 1.2;
     text-decoration: none; cursor: pointer;
   }
-  .principal { background: var(--ouro); border-color: var(--ouro); color: #17120a; }
+  .principal { background: var(--prata); border-color: var(--prata); color: #000; }
   button:disabled { opacity: .5; cursor: default; }
-  :focus-visible { outline: 3px solid var(--ouro-claro); outline-offset: 2px; }
+  :focus-visible { outline: 3px solid var(--claro); outline-offset: 2px; }
 
   label { display: block; margin-bottom: 12px; font-weight: 600; }
   input {
     display: block; width: 100%; min-height: 48px; margin-top: 4px; padding: 8px 12px;
-    border: 1px solid #756955; border-radius: 8px;
+    border: 1px solid #77797f; border-radius: 8px;
     background: var(--fundo); color: var(--texto); font: inherit;
   }
   form button { width: 100%; }
 
   /* Cartão do cliente */
   .cartao {
-    overflow: hidden; border: 1px solid var(--ouro); border-radius: 16px;
-    background: var(--painel);
+    overflow: hidden; border: 1px solid var(--prata); border-radius: 16px;
+    background: var(--fundo);
   }
   .faixa {
     height: 12px;
-    background: repeating-linear-gradient(-55deg, var(--ouro) 0 12px, var(--fundo) 12px 24px);
+    background: repeating-linear-gradient(-55deg, var(--vermelho) 0 14px, #fff 14px 28px, var(--azul) 28px 42px, #fff 42px 56px);
   }
+  .logo { display: block; height: auto; }
+  .cartao .logo, #tela-pin .logo { width: 210px; margin: 0 auto 20px; }
   .miolo { padding: 24px 20px; }
-  .dono { margin-top: 4px; font-size: 1.1rem; overflow-wrap: anywhere; }
+  /* O nome já está na logo; o texto fica para leitores de tela. */
+  #cartao-shop { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .dono { font: 400 1.6rem/1.2 var(--titulo); text-align: center; overflow-wrap: anywhere; }
   .carimbos { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 24px 0; }
   .carimbo {
     display: grid; place-items: center; aspect-ratio: 1;
-    border: 2px dashed #756955; border-radius: 50%;
+    border: 2px dashed #77797f; border-radius: 50%;
     color: var(--suave); font: 400 1.2rem/1 var(--titulo);
   }
-  .carimbo.feito { border: 2px solid var(--ouro); background: var(--ouro); color: #17120a; }
+  .carimbo.feito { border: 2px solid #fff; background: linear-gradient(160deg, #fff 30%, #a4a6ac); color: #000; }
   .carimbo svg { width: 54%; height: 54%; }
   .faltam { font: 400 1.6rem/1.2 var(--titulo); }
   .selo {
     display: inline-block; margin-top: 4px; padding: 8px 16px;
-    border: 2px solid var(--ouro); border-radius: 6px;
-    color: var(--ouro-claro); font-weight: 700; font-size: 1.15rem;
+    border-radius: 6px; background: var(--vermelho);
+    color: #fff; font-weight: 700; font-size: 1.15rem;
   }
   .qr { margin: 24px 0; text-align: center; }
   .qr-caixa { display: inline-block; padding: 16px; margin-bottom: 8px; border-radius: 12px; background: #fff; }
@@ -101,13 +108,19 @@
   #cartao-voltar { margin-top: 12px; }
 
   /* Painel do barbeiro */
-  .topo { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .topo .logo { width: 72px; }
+  .topo h1 { flex: 1; font-size: 1.5rem; }
+  .perigo { color: var(--erro); }
+  .dias { display: flex; align-items: flex-end; gap: 12px; margin-bottom: 16px; }
+  .dias label { flex: 1; margin: 0; }
+  .dias button { width: auto; min-height: 48px; }
+  .topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .bloco { padding: 16px; border: 1px solid var(--linha); border-radius: 12px; background: var(--painel); }
   ul { list-style: none; margin: 0; padding: 0; }
   li { padding: 16px 0; border-top: 1px solid var(--linha); }
   .linha { display: flex; justify-content: space-between; gap: 12px; }
   .linha h3 { font-size: 1.05rem; min-width: 0; overflow-wrap: anywhere; }
-  .contagem { color: var(--ouro-claro); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .contagem { color: var(--claro); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 </style>
 </head>
@@ -120,6 +133,7 @@
       <article class="cartao">
         <div class="faixa"></div>
         <div class="miolo">
+          <img class="logo" src="logo.jpg" width="600" height="703" alt="">
           <h1 id="cartao-shop"></h1>
           <p id="cartao-nome" class="dono"></p>
           <div id="cartao-carimbos" class="carimbos" role="img"></div>
@@ -138,6 +152,7 @@
 
   <!-- Entrada do barbeiro -->
   <section id="tela-pin" hidden>
+    <img class="logo" src="logo.jpg" width="600" height="703" alt="">
     <h1>Painel do barbeiro</h1>
     <p id="pin-aviso" class="aviso" role="status"></p>
     <form id="form-pin" class="bloco">
@@ -151,6 +166,7 @@
   <!-- Painel do barbeiro -->
   <section id="tela-painel" hidden>
     <div class="topo">
+      <img class="logo" src="logo.jpg" width="600" height="703" alt="">
       <h1 id="painel-shop">Painel do barbeiro</h1>
       <button id="sair" type="button">Sair</button>
     </div>
@@ -165,6 +181,12 @@
       <button id="novo-criar" class="principal">Criar cliente</button>
     </form>
     <h2>Lembretes</h2>
+    <form id="form-dias" class="dias" hidden>
+      <label>Lembrar após quantos dias sem vir
+        <input id="dias" type="number" inputmode="numeric" min="1" max="365" step="1" required>
+      </label>
+      <button id="dias-salvar">Salvar</button>
+    </form>
     <ul id="lembretes"></ul>
     <h2>Clientes</h2>
     <ul id="clientes"></ul>
@@ -184,7 +206,7 @@ const CHAVE_PIN = "barbearia_pin";
 const TESOURA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 7.8 20 17M8.5 16.2 20 7"/></svg>';
 
 const $ = (id) => document.getElementById(id);
-const estado = { shop: "", meta: 10, clientes: [], enviando: new Set() };
+const estado = { shop: "", meta: 10, diasSumido: null, clientes: [], enviando: new Set() };
 let visita = 0; // descarta respostas de uma tela que já foi trocada
 
 // ---------- API ----------
@@ -345,6 +367,10 @@ function desenharPainel() {
   $("painel-shop").textContent = estado.shop || "Painel do barbeiro";
   const vazio = (texto) => criar("li", { className: "suave", textContent: texto });
 
+  // Some enquanto o Apps Script publicado ainda for a versão sem esta ação.
+  $("form-dias").hidden = !estado.diasSumido;
+  if (document.activeElement !== $("dias")) $("dias").value = estado.diasSumido || "";
+
   const sumidos = estado.clientes.filter((c) => c.sumido)
     .sort((a, b) => b.diasSemVir - a.diasSemVir);
   $("lembretes").replaceChildren(...(sumidos.length
@@ -391,6 +417,16 @@ function itemCliente(c) {
   acoes.append(criar("a", {
     className: "botao", href: "#cartao=" + encodeURIComponent(c.id), textContent: "Cartão"
   }));
+  if (estado.diasSumido) {
+    acoes.append(criar("button", {
+      type: "button", className: "perigo", disabled: enviando, textContent: "Apagar",
+      onclick: () => {
+        if (confirm("Apagar o cartão de " + c.nome + "? Os cortes serão perdidos e isso não pode ser desfeito.")) {
+          alterar("delete", c, "Cartão de " + c.nome + " apagado.");
+        }
+      }
+    }));
+  }
   return criar("li", {},
     criar("div", { className: "linha" },
       criar("h3", { textContent: c.nome }),
@@ -408,12 +444,14 @@ async function alterar(action, cliente, sucesso) {
   try {
     const dados = await enviar(action, { id: cliente.id });
     if (enviando !== estado.enviando) return;
-    estado.clientes = estado.clientes.map((c) => c.id === cliente.id ? dados.cliente : c);
+    estado.clientes = action === "delete"
+      ? estado.clientes.filter((c) => c.id !== cliente.id)
+      : estado.clientes.map((c) => c.id === cliente.id ? dados.cliente : c);
     avisar("painel-aviso", sucesso);
   } catch (e) {
     if (enviando !== estado.enviando) return;
     // Sem resposta, o servidor pode ter gravado: não repetir às cegas.
-    if (!e.daApi) e.message += " Antes de repetir, recarregue a página e confira os cortes de " + cliente.nome + ".";
+    if (!e.daApi) e.message += " Antes de repetir, recarregue a página e confira o cartão de " + cliente.nome + ".";
     tratarErro(e);
   } finally {
     enviando.delete(cliente.id);
@@ -448,6 +486,27 @@ $("form-cliente").addEventListener("submit", async (ev) => {
     if (sessao !== estado.enviando) return;
     if (!e.daApi) e.message += " Antes de repetir, recarregue a página e veja se o cliente já está na lista.";
     tratarErro(e);
+  } finally {
+    botao.disabled = false;
+  }
+});
+
+$("form-dias").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const botao = $("dias-salvar");
+  if (botao.disabled) return;
+  const sessao = estado.enviando;
+  botao.disabled = true;
+  $("dias").blur();
+  avisar("painel-aviso", "Salvando…");
+  try {
+    const dados = await enviar("config", { diasSumido: Number($("dias").value) });
+    if (sessao !== estado.enviando) return;
+    Object.assign(estado, dados);
+    avisar("painel-aviso", "Lembretes ajustados para " + plural(dados.diasSumido, "dia", "dias") + ".");
+    desenharPainel();
+  } catch (e) {
+    if (sessao === estado.enviando) tratarErro(e);
   } finally {
     botao.disabled = false;
   }

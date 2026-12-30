@@ -8,7 +8,7 @@
 
 const SHOP_NAME = "BARBEARIA FÊNIX";
 const META_CORTES = 10;
-const DIAS_SUMIDO = 28;
+const DIAS_SUMIDO = 28; // padrão; o painel pode trocar (ação "config")
 
 // Trecho do endereço da planilha entre /d/ e /edit.
 const PLANILHA_ID = "1WiPLRdgGIPQRcExKVqbNmT_-9iyNTZY2IocxxOF-nVs";
@@ -44,6 +44,8 @@ function doPost(e) {
       case "add":    return comTrava_(function () { return adicionar_(dados); });
       case "cut":    return comTrava_(function () { return marcarCorte_(dados.id); });
       case "redeem": return comTrava_(function () { return resgatar_(dados.id); });
+      case "delete": return comTrava_(function () { return apagar_(dados.id); });
+      case "config": return comTrava_(function () { return configurar_(dados); });
       default:       throw new Error("Ação inválida");
     }
   });
@@ -57,7 +59,12 @@ function listar_() {
     .filter(function (linha) { return String(linha[0]).trim() !== ""; })
     .map(paraCliente_)
     .sort(function (a, b) { return a.nome.localeCompare(b.nome, "pt-BR"); });
-  return { shop: SHOP_NAME, meta: META_CORTES, clientes: clientes };
+  return {
+    shop: SHOP_NAME,
+    meta: META_CORTES,
+    diasSumido: diasSumido_(),
+    clientes: clientes
+  };
 }
 
 function adicionar_(dados) {
@@ -99,6 +106,36 @@ function resgatar_(id) {
   aba.getRange(achado.numero, 4).setValue(0);
   achado.linha[3] = 0;
   return { cliente: paraCliente_(achado.linha) };
+}
+
+/** Apaga a linha do cliente. O link do cartão deixa de funcionar. */
+function apagar_(id) {
+  const aba = abrirAba_();
+  const achado = buscar_(aba, id);
+  aba.deleteRow(achado.numero);
+  return { id: achado.cliente.id };
+}
+
+/** Troca os dias sem vir que colocam o cliente nos lembretes. */
+function configurar_(dados) {
+  const dias = Number(dados.diasSumido);
+  if (!Number.isInteger(dias) || dias < 1 || dias > 365) {
+    throw new Error("Informe um número de dias entre 1 e 365");
+  }
+  PropertiesService.getScriptProperties().setProperty("DIAS_SUMIDO", String(dias));
+  diasSumidoLido_ = dias;
+  return listar_();
+}
+
+let diasSumidoLido_ = null; // lê a propriedade uma vez só por execução
+
+function diasSumido_() {
+  if (diasSumidoLido_ === null) {
+    diasSumidoLido_ = Number(
+      PropertiesService.getScriptProperties().getProperty("DIAS_SUMIDO")
+    ) || DIAS_SUMIDO;
+  }
+  return diasSumidoLido_;
 }
 
 // ---------- Planilha ----------
@@ -154,7 +191,7 @@ function paraCliente_(linha) {
     telefone: String(linha[2]),
     cortes: Number(linha[3]) || 0,
     diasSemVir: dias,
-    sumido: dias >= DIAS_SUMIDO
+    sumido: dias >= diasSumido_()
   };
 }
 
