@@ -2,7 +2,8 @@
 """Gera as artes 9:16 de reserva, em estilo pôster de cinema.
 
 Uso: gerar_artes.py FOTO [PASTA_DE_SAIDA]
-As fotos dos cortes ficam em artes/fotos/ (fora do repositório).
+Os recortes dos cortes vêm de recortar_cortes.py e ficam em
+artes/fotos/recortes/ (fora do repositório).
 
 A data gigante passa por trás da pessoa. O recorte (CONTORNO) foi traçado
 para a foto do perfil de boné; outra foto precisa de outro contorno.
@@ -17,22 +18,23 @@ W, H = 1080, 1920
 AQUI = Path(__file__).resolve().parent
 VERMELHO = (200, 20, 28)  # cor da marca, a mesma do cartão fidelidade
 BRANCO = (255, 255, 255)
+# Em "cortes": recorte, x e y do topo da cabeça e largura dela na arte
 ARTES = [
     dict(arquivo="reserva_hoje_30-12.jpg", numero="30/12",
          titulo=["POUCAS VAGAS DE CORTE HOJE."], tamanho=79,
          chamada="GARANTA JÁ A SUA NO DIRECT",
-         cortes=["IMG_8038.jpeg", "IMG_7468.jpeg", "IMG_6456.jpeg"]),
+         cortes=[("IMG_8038.png", -24, 752, 296), ("IMG_7468.png", 778, 740, 312)]),
     dict(arquivo="reserva_reveillon_31-12.jpg", numero="31/12",
          titulo=["VAI PASSAR A VIRADA", "DO ANO SEM A RÉGUA?"], tamanho=74,
          chamada="ÚLTIMAS VAGAS. AGENDE NO DIRECT",
-         cortes=["IMG_6456.jpeg", "IMG_8059.jpeg", "IMG_8038.jpeg"]),
+         cortes=[("IMG_6456.png", -34, 750, 306), ("IMG_8059.png", 768, 752, 304)]),
 ]
-# Enquadramento da cabeça em cada foto, em fração: esquerda, topo e largura
-ENQUADRE = {
-    "IMG_8038.jpeg": (230 / 1126, 612 / 2000, 700 / 1126),
-    "IMG_8059.jpeg": (50 / 1126, 795 / 2000, 760 / 1126),
-    "IMG_7468.jpeg": (415 / 1500, 655 / 2000, 670 / 1500),
-    "IMG_6456.jpeg": (212 / 828, 600 / 1792, 590 / 828),
+# Caixa da cabeça em cada recorte, em fração da largura: x0, y0, x1, y1
+CABECA = {
+    "IMG_8038.png": (66 / 500, 50 / 500, 385 / 500, 425 / 500),
+    "IMG_8059.png": (53 / 500, 38 / 500, 285 / 500, 325 / 500),
+    "IMG_7468.png": (70 / 500, 42 / 500, 312 / 500, 368 / 500),
+    "IMG_6456.png": (90 / 500, 50 / 500, 455 / 500, 440 / 500),
 }
 # Contorno iluminado, do braço esquerdo ao direito, na foto já em 1080x1920
 CONTORNO = [
@@ -104,7 +106,36 @@ def camada_numero(numero, topo=390, altura=600, largura=1000):
     return m
 
 
-def compor(foto, pessoa, numero):
+def camada_cortes(cortes, desfoque=1.5, brilho=0.95):
+    """Clientes atrás da pessoa: preto e branco, desfocados, sumindo embaixo.
+
+    Só recebem luz, desfoque e enquadramento; rosto e corte não mudam.
+    """
+    cor, alfa = np.zeros((H, W, 3)), np.zeros((H, W, 1))
+    for nome, x, y, largura in cortes:
+        x0, y0, x1, y1 = CABECA[nome]
+        with Image.open(AQUI / "fotos" / "recortes" / nome) as r:
+            r = r.convert("RGBA")
+        esc = largura / ((x1 - x0) * r.width)
+        ox, oy = x - x0 * r.width * esc, y - y0 * r.width * esc
+        r = r.resize((round(r.width * esc), round(r.height * esc)), Image.Resampling.LANCZOS)
+        cinza, a = Image.new("L", (W, H)), Image.new("L", (W, H))
+        cinza.paste(r.convert("RGB").convert("L"), (round(ox), round(oy)))
+        a.paste(r.getchannel("A"), (round(ox), round(oy)))
+        g = np.asarray(cinza.filter(ImageFilter.GaussianBlur(desfoque)), float) / 255
+        m = np.asarray(a.filter(ImageFilter.GaussianBlur(desfoque)), float) / 255
+        # Luz vermelha da data batendo na borda
+        borda = m * (1 - np.asarray(a.filter(ImageFilter.GaussianBlur(11)), float) / 255)
+        tom = (g ** 1.45 * brilho)[..., None] + borda[..., None] * np.array(VERMELHO) / 255 * 1.3
+        fim = y + (y1 - y0) / (x1 - x0) * largura
+        luz = np.clip((fim + 60 - np.arange(H)) / 190, 0, 1)[:, None, None]
+        m = m[..., None]
+        cor = cor * (1 - m) + tom * luz * m
+        alfa = alfa * (1 - m) + m
+    return np.clip(cor, 0, 1), alfa
+
+
+def compor(foto, pessoa, numero, cortes):
     rng = np.random.default_rng(12)
     y, x = np.mgrid[0:H, 0:W]
     fumaca = nevoa(rng)
@@ -119,6 +150,10 @@ def compor(foto, pessoa, numero):
     brilho = halo * 0.26 * (0.4 + fumaca) * np.clip((1350 - y) / 600, 0, 1)
     cor = np.array(VERMELHO, float) / 255
     fundo = np.clip((forca + brilho)[..., None] * cor * 1.08, 0, 1)
+
+    # Os cortes entram entre a data e a pessoa
+    clientes, a = camada_cortes(cortes)
+    fundo = fundo * (1 - a) + clientes * a
 
     # "Screen" fora da pessoa preserva a luz de contorno; dentro, foto intacta
     f = np.asarray(foto, float) / 255
@@ -153,22 +188,6 @@ def texto_espacado(d, y, texto, f, cor, esp):
         x += f.getlength(c) + esp
 
 
-def faixa_de_cortes(im, nomes, base, altura=250, margem=90, vao=16):
-    """Fotos lado a lado, só enquadradas e em preto e branco, com fio vermelho."""
-    d = ImageDraw.Draw(im)
-    larg = (W - 2 * margem - vao * (len(nomes) - 1)) // len(nomes)
-    for i, nome in enumerate(nomes):
-        with Image.open(AQUI / "fotos" / nome) as foto:
-            foto = ImageOps.exif_transpose(foto).convert("L")
-        esq, topo, l = ENQUADRE[nome]
-        x0, y0, lc = esq * foto.width, topo * foto.height, l * foto.width
-        foto = foto.resize((larg, altura), Image.Resampling.LANCZOS,
-                           box=(x0, y0, x0 + lc, y0 + lc * altura / larg))
-        x, y = margem + i * (larg + vao), base - altura
-        im.paste(foto.convert("RGB"), (x, y))
-        d.rectangle((x, y, x + larg - 1, y + altura - 1), outline=VERMELHO, width=2)
-
-
 def escrever(im, arte):
     d = ImageDraw.Draw(im)
     # Botão da chamada
@@ -195,7 +214,6 @@ def escrever(im, arte):
     im.paste((0, 0, 0), (0, 0), m.filter(ImageFilter.GaussianBlur(16)).point(lambda v: int(v * .8)))
     im.paste(Image.fromarray(tons.astype("uint8")).convert("RGB"), (0, 0), m)
 
-    faixa_de_cortes(im, arte["cortes"], y - 16)
 
 
 def main():
@@ -206,7 +224,7 @@ def main():
     foto = abrir_foto(sys.argv[1])
     pessoa = mascara_pessoa(foto)
     for arte in ARTES:
-        im = compor(foto, pessoa, arte["numero"])
+        im = compor(foto, pessoa, arte["numero"], arte["cortes"])
         colocar_logo(im)
         escrever(im, arte)
         destino = saida / arte["arquivo"]
