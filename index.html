@@ -114,6 +114,29 @@
     padding: 6px 14px; border-radius: 99px; background: var(--vermelho);
     color: #fff; font-weight: 600;
   }
+  .carimbo.novo { animation: carimbar .55s cubic-bezier(.2, .9, .3, 1.2) both; }
+  .selo.festa { animation: surgir .6s cubic-bezier(.2, .9, .3, 1.4) both; }
+  @keyframes carimbar {
+    0% { opacity: 0; transform: scale(2.6) rotate(-35deg); }
+    55% { opacity: 1; transform: scale(.86) rotate(4deg); }
+    100% { transform: none; }
+  }
+  @keyframes surgir {
+    0% { opacity: 0; transform: scale(.4); }
+    60% { opacity: 1; transform: scale(1.12); }
+    100% { transform: none; }
+  }
+  .confetes { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }
+  .confetes i { position: absolute; top: -20px; width: 8px; height: 14px; animation: cair linear both; }
+  @keyframes cair {
+    0% { transform: none; }
+    85% { opacity: 1; }
+    100% { opacity: 0; transform: translate(var(--desvio), 105vh) rotate(var(--giro)); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .carimbo.novo, .selo.festa { animation: none; }
+  }
+  .convite { margin-bottom: 12px; text-align: center; }
   .qr { margin: 28px 0; text-align: center; font-size: .9rem; }
   .qr-caixa { display: inline-block; padding: 12px; margin-bottom: 8px; border-radius: 12px; background: #fff; }
   .qr-caixa img, .qr-caixa canvas { width: 148px; height: 148px; }
@@ -157,7 +180,7 @@
           <div id="cartao-carimbos" class="carimbos" role="img"></div>
           <div class="situacao">
             <p id="cartao-faltam" class="faltam"></p>
-            <p id="cartao-selo" class="selo">Prêmio liberado</p>
+            <p id="cartao-selo" class="selo">Corte grátis liberado</p>
             <p id="cartao-contagem" class="rotulo"></p>
           </div>
         </div>
@@ -166,6 +189,7 @@
         <div id="cartao-qr" class="qr-caixa" role="img" aria-label="QR code deste cartão"></div>
         <p class="suave">Aponte a câmera para abrir este cartão.</p>
       </div>
+      <p class="convite suave">Indique um amigo: você ganha 1 carimbo quando ele vier cortar, e ele já começa com 1.</p>
       <a id="cartao-indicar" class="botao principal largo" target="_blank" rel="noopener">Indicar um amigo</a>
     </div>
     <a id="cartao-voltar" class="botao largo" href="#" hidden>Voltar ao painel</a>
@@ -292,8 +316,11 @@ function linkWhats(texto, telefone) {
 
 // ---------- Cartão do cliente ----------
 
+let cartaoAberto = null; // id do cartão na tela, depois de carregado
+
 async function abrirCartao(id) {
   const minha = ++visita;
+  cartaoAberto = null;
   mostrar("tela-cartao");
   $("cartao-conteudo").hidden = true;
   $("cartao-voltar").hidden = !localStorage.getItem(CHAVE_PIN);
@@ -302,14 +329,56 @@ async function abrirCartao(id) {
     const cartao = await buscarCartao(id);
     if (minha !== visita) return;
     avisar("cartao-aviso", "");
-    desenharCartao(cartao);
+    cartaoAberto = id;
+    desenharCartao(cartao, id);
+    if (cartao.cortes >= cartao.meta) comemorar();
   } catch (e) {
     if (minha === visita) avisar("cartao-aviso", e.message, true);
   }
 }
 
-function desenharCartao({ shop, meta, nome, cortes }) {
+/** Ao voltar para o cartão já aberto, busca carimbos novos sem piscar a tela. */
+async function atualizarCartao() {
+  const id = cartaoAberto;
+  if (!id || document.hidden) return;
+  const minha = visita;
+  try {
+    const cartao = await buscarCartao(id);
+    if (minha !== visita) return;
+    const antes = $("cartao-selo").hidden;
+    desenharCartao(cartao, id);
+    if (antes && cartao.cortes >= cartao.meta) comemorar();
+  } catch (e) {
+    // Mantém o que já está na tela; tenta de novo na próxima volta.
+  }
+}
+
+function comemorar() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  document.querySelector(".confetes")?.remove();
+  const cores = ["#c8141c", "#ffffff", "#2f48e0", "#b9bcc4"];
+  const festa = criar("div", { className: "confetes" });
+  festa.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < 70; i++) {
+    const papel = criar("i");
+    papel.style.left = Math.random() * 100 + "%";
+    papel.style.background = cores[i % cores.length];
+    papel.style.animationDuration = 2.2 + Math.random() * 1.6 + "s";
+    papel.style.animationDelay = .5 + Math.random() * 1.2 + "s";
+    papel.style.setProperty("--desvio", Math.random() * 160 - 80 + "px");
+    papel.style.setProperty("--giro", Math.random() * 1440 - 720 + "deg");
+    festa.append(papel);
+  }
+  document.body.append(festa);
+  setTimeout(() => festa.remove(), 6000);
+}
+
+function desenharCartao({ shop, meta, nome, cortes }, id) {
   const feitos = Math.min(cortes, meta);
+  // Só os carimbos que este celular ainda não mostrou entram com animação.
+  const chave = "barbearia_visto_" + id;
+  const vistos = Number(localStorage.getItem(chave)) || 0;
+  localStorage.setItem(chave, feitos);
   const faltam = meta - feitos;
   document.title = shop + " | Cartão fidelidade";
   $("cartao-shop").textContent = shop;
@@ -320,7 +389,14 @@ function desenharCartao({ shop, meta, nome, cortes }) {
   carimbos.setAttribute("aria-label", feitos + " de " + meta + " cortes");
   for (let i = 1; i <= meta; i++) {
     const c = criar("span", { className: "carimbo" });
-    if (i <= feitos) { c.classList.add("feito"); c.innerHTML = TESOURA; }
+    if (i <= feitos) {
+      c.classList.add("feito");
+      c.innerHTML = TESOURA;
+      if (i > vistos) {
+        c.classList.add("novo");
+        c.style.animationDelay = .25 + (i - vistos - 1) * .12 + "s";
+      }
+    }
     else c.textContent = i;
     carimbos.append(c);
   }
@@ -328,11 +404,15 @@ function desenharCartao({ shop, meta, nome, cortes }) {
   $("cartao-faltam").textContent = faltam === 1 ? "Falta 1 corte" : "Faltam " + faltam + " cortes";
   $("cartao-faltam").hidden = faltam === 0;
   $("cartao-selo").hidden = faltam > 0;
+  $("cartao-selo").classList.toggle("festa", faltam === 0);
   $("cartao-contagem").textContent = feitos + " de " + meta;
 
   $("cartao-indicar").href = linkWhats(
-    "Oi! Eu corto o cabelo na " + shop + " e recomendo. Lá tem cartão fidelidade: juntando " +
-    meta + " cortes, você ganha um prêmio. Quando for, diga que " + nome + " indicou!"
+    "Ei, tenho um presente pra você! 🎁\n\n" +
+    "Usa meu cupom na *Barbearia Fênix* e seu cartão fidelidade *já começa com 1 carimbo*. " +
+    "Aí faltam só " + (meta - 1) + " pra *você ganhar um corte grátis!* 💈\n\n" +
+    "🎟️ Cupom: *" + nome.trim().split(/\s+/)[0].toLocaleUpperCase("pt-BR") + "*\n\n" +
+    "Vai por mim, você vai sair de lá no estilo 😎"
   );
 
   // O cartão aparece mesmo que a biblioteca do QR code não carregue.
@@ -433,8 +513,8 @@ function itemCliente(c) {
     acoes.append(criar("button", {
       type: "button", disabled: enviando, textContent: "Resgatar",
       onclick: () => {
-        if (confirm("Resgatar o prêmio de " + c.nome + "? O cartão volta para zero.")) {
-          alterar("redeem", c, "Prêmio de " + c.nome + " resgatado.");
+        if (confirm("Resgatar o corte grátis de " + c.nome + "? O cartão volta para zero.")) {
+          alterar("redeem", c, "Corte grátis de " + c.nome + " resgatado.");
         }
       }
     }));
@@ -571,6 +651,7 @@ function prepararAtalho(id) {
 }
 
 function navegar() {
+  cartaoAberto = null;
   // O atalho do Android abre com ?cartao=ID; o resto do site usa #cartao=ID.
   const doAtalho = new URLSearchParams(location.search).get("cartao");
   if (doAtalho) {
@@ -590,6 +671,7 @@ function navegar() {
 }
 
 window.addEventListener("hashchange", navegar);
+document.addEventListener("visibilitychange", atualizarCartao);
 navegar();
 </script>
 </body>
