@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 W, H = 1080, 1920
 AQUI = Path(__file__).resolve().parent
@@ -18,11 +18,11 @@ VERMELHO = (200, 20, 28)  # cor da marca, a mesma do cartão fidelidade
 BRANCO, CINZA = (255, 255, 255), (230, 230, 230)
 ARTES = [
     dict(arquivo="reserva_hoje_30-12.jpg", numero="30/12", acima=None,
-         titulo=["POUCAS VAGAS", "PARA HOJE."], tamanho=150, abaixo=None,
+         titulo=["POUCAS VAGAS", "DE CORTE HOJE."], tamanho=150, abaixo=None,
          chamada="GARANTA JÁ A SUA NO DIRECT"),
     dict(arquivo="reserva_reveillon_31-12.jpg", numero="31/12", acima=None,
          titulo=["VAI PASSAR A VIRADA", "DO ANO SEM A RÉGUA?"], tamanho=110,
-         abaixo="ÚLTIMAS VAGAS", chamada="AGENDE NO DIRECT"),
+         abaixo="ÚLTIMAS VAGAS DE CORTE", chamada="AGENDE NO DIRECT"),
 ]
 # Contorno iluminado, do braço esquerdo ao direito, na foto já em 1080x1920
 CONTORNO = [
@@ -83,7 +83,7 @@ def nevoa(rng):
     return total / total.max()
 
 
-def camada_numero(numero, topo=215, altura=760, largura=1000):
+def camada_numero(numero, topo=390, altura=600, largura=1000):
     """Número gigante como máscara, esticado até ocupar a caixa."""
     f = fonte("Anton-Regular.ttf", 900)
     x0, y0, x1, y1 = f.getbbox(numero)
@@ -120,6 +120,16 @@ def compor(foto, pessoa, numero):
     grao = rng.normal(0, 0.014, (H, W))[..., None] * np.maximum(1 - pessoa, base[..., None])
     img = np.clip(img + grao, 0, 1)
     return Image.fromarray((img * 255).round().astype("uint8"))
+
+
+def colocar_logo(im, topo=140, altura=220):
+    """Logo no alto; o fundo preto dela some na mistura "screen"."""
+    with Image.open(AQUI.parent / "logo.jpg") as logo:
+        logo = logo.convert("RGB")
+    logo = logo.resize((round(logo.width * altura / logo.height), altura), Image.Resampling.LANCZOS)
+    x = (W - logo.width) // 2
+    area = (x, topo, x + logo.width, topo + altura)
+    im.paste(ImageChops.screen(im.crop(area), logo), area)
 
 
 def largura_espacada(texto, f, esp):
@@ -183,6 +193,7 @@ def main():
     pessoa = mascara_pessoa(foto)
     for arte in ARTES:
         im = compor(foto, pessoa, arte["numero"])
+        colocar_logo(im)
         escrever(im, arte)
         destino = saida / arte["arquivo"]
         im.save(destino, quality=95, subsampling=0)
