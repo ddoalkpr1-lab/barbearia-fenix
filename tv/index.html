@@ -7,6 +7,11 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Barbearia Fênix na TV</title>
 <link rel="icon" href="../icone.png">
+<link rel="apple-touch-icon" href="../icone.png">
+<link rel="manifest" href="app.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <!-- Feito para navegador de TV: CSS e JavaScript antigos de propósito. -->
 <style>
 @font-face { font-family: Anton; src: url(anton.woff2) format("woff2"); }
@@ -338,12 +343,17 @@ var SEGUNDOS = 10; // tempo de cada tela; data-segundos muda o de uma só
       navigator.wakeLock.request("screen")["catch"](function () {});
     }
   }
+  // Esconde as abas do navegador. Se a tela cheia cair, OK ou um toque pede de novo.
+  function telaCheia() {
+    if (document.fullscreenElement || document.webkitFullscreenElement) return;
+    var tela = document.documentElement;
+    var pedir = tela.requestFullscreen || tela.webkitRequestFullscreen;
+    try { var r = pedir && pedir.call(tela); if (r && r["catch"]) r["catch"](function () {}); } catch (e) {}
+  }
   function comecar() {
+    telaCheia();
     if (comecou) return;
     comecou = true;
-    var tela = document.documentElement;
-    var cheia = tela.requestFullscreen || tela.webkitRequestFullscreen;
-    try { var r = cheia && cheia.call(tela); if (r && r["catch"]) r["catch"](function () {}); } catch (e) {}
     $("inicio").hidden = true;
     naoApagar();
     document.addEventListener("visibilitychange", naoApagar);
@@ -351,7 +361,7 @@ var SEGUNDOS = 10; // tempo de cada tela; data-segundos muda o de uma só
     setInterval(vigiar, 5000);
     tocar();
   }
-  $("comecar").onclick = comecar;
+  document.addEventListener("click", comecar);
   document.addEventListener("keydown", function (e) { if (e.keyCode === 13) comecar(); });
   $("comecar").focus();
 })();
