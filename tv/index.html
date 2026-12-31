@@ -157,8 +157,21 @@ button { margin-top: 5vh; padding: 1.1vw 3.4vw; border: .3vw solid #fff; backgro
 </div>
 
 <script>
-// Playlist do YouTube que toca na TV (link da playlist ou de um vídeo).
+// Para tocar uma playlist sua, cole o link dela aqui. Vazio: tocam os MUSICAS abaixo.
 var PLAYLIST = "";
+// Vídeos do YouTube que tocam em ordem sorteada.
+var MUSICAS = [
+  "14HIk05sgcM", // As Melhores do Pagode (Som Livre)
+  "VrTm4M6qAA4", // Sorriso Maroto - Sorriso Eu Gosto No Pagode
+  "UPxGfLnUVkA", // Gigantes do Samba - Raça Negra e Só Pra Contrariar
+  "CGOKwddW7uo", // Grupo TeDeJota - 1 hora de pagode
+  "0j2dBAlv9lQ", // Turma do Pagode - Mixturadin 3
+  "Vvfs44wnHH0", // Doze por Oito - Uma Mesa e Um Pagode
+  "qGxfQbSwPxg", // Renan Oliveira - Os Pagodes Que A Gente Gosta 3
+  "qPgwDlqdiD0", // Menos é Mais - Churrasquinho 3
+  "sh_5wKArt-o", // Péricles - Pagode do Pericão
+  "Yd_mya247M8"  // Menos é Mais - Molho
+];
 // Serviços e preços que aparecem na tabela.
 var SERVICOS = [
   ["Social", "25,00"],
@@ -218,21 +231,30 @@ var SEGUNDOS = 10; // tempo de cada tela; data-segundos muda o de uma só
     var m = /[?&]list=([\w-]+)/.exec(texto);
     if (m) return { lista: m[1] };
     m = /(?:youtu\.be\/|[?&]v=|\/shorts\/|\/live\/)([\w-]{11})/.exec(texto);
-    if (m) return { video: m[1] };
+    if (m) return { videos: [m[1]] };
     return /^[\w-]{13,}$/.test(texto) ? { lista: texto } : null;
   }
 
+  function sortear(lista) {
+    var copia = lista.slice(), i, j, x;
+    for (i = copia.length - 1; i > 0; i--) {
+      j = Math.floor(Math.random() * (i + 1));
+      x = copia[i]; copia[i] = copia[j]; copia[j] = x;
+    }
+    return copia;
+  }
   function tocar() {
-    var musica = lerLink(PLAYLIST);
-    if (!musica) return;
+    var musica = lerLink(PLAYLIST) || { videos: sortear(MUSICAS) };
+    var videos = musica.videos;
     $("musica").hidden = false;
     document.body.className = "com-musica";
     window.onYouTubeIframeAPIReady = function () {
       var opcoes = { autoplay: 1, playsinline: 1, rel: 0, loop: 1 };
       if (musica.lista) { opcoes.listType = "playlist"; opcoes.list = musica.lista; }
-      else opcoes.playlist = musica.video; // o YouTube exige isto para repetir um vídeo só
+      // Com um vídeo só, o YouTube exige repetir o código dele para tocar em looping.
+      else opcoes.playlist = videos.length > 1 ? videos.slice(1).join(",") : videos[0];
       player = new YT.Player("player", {
-        width: "100%", height: "100%", videoId: musica.video, playerVars: opcoes,
+        width: "100%", height: "100%", videoId: videos && videos[0], playerVars: opcoes,
         events: {
           onReady: function (e) { e.target.setLoop(true); e.target.playVideo(); },
           onError: function () { setTimeout(proxima, 3000); }
